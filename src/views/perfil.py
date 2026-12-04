@@ -66,7 +66,7 @@ class PerfilView(ctk.CTkFrame):
         body.grid_columnconfigure(0, weight=1)
 
         # ── Card avatar ───────────────────────────────────────
-        nombre    = self._user.get("nombre", "Usuario")
+        nombre    = self._user.get("nombre") or "Usuario"
         rol       = (self._user.get("rol") or "").capitalize()
         email_val = (self._user.get("email", "") or "")
 
@@ -204,9 +204,9 @@ class PerfilView(ctk.CTkFrame):
         datos = {
             # En la tabla Usuarios el DNI se guarda en la columna 'usuario'.
             "dni":    (self._user.get("usuario", "") or ""),
-            "rol":    self._user.get("rol", "").capitalize(),
+            "rol":    (self._user.get("rol") or "").capitalize(),
             "nombre": (self._user.get("nombre", "") or ""),
-            "email":  self._user.get("email", ""),
+            "email":  (self._user.get("email") or ""),
         }
         for campo_id, valor in datos.items():
             entry = self._campos.get(campo_id)
