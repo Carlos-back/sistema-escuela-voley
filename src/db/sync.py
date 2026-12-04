@@ -10,11 +10,16 @@ Cómo funciona:
      numera distinto). Las claves foráneas viajan como uuid del padre.
      Alumnos (DNI), Usuarios (usuario) y Grupos (nombre) usan un uuid derivado
      de su dato natural, así el mismo alumno cargado en dos equipos es un solo
-     registro en la nube y no un duplicado.
-  2. Bajada. Se traen los documentos que otros equipos escribieron desde la
-     última bajada (marca de tiempo del servidor, sync_ts) y se aplican en la
-     base local. Mientras se aplican, los triggers no anotan cambios, así lo
-     bajado no se vuelve a subir.
+     registro en la nube y no un duplicado. Inscripciones y Auditoria usan un
+     uuid derivado de todos sus datos, así las filas de una misma base de
+     origen coinciden entre equipos. El id del equipo va atado al nombre de la
+     PC, así una base copiada a otra computadora cuenta como otro equipo.
+  2. Bajada. Primero se traen de la nube (sin bloquear la base local) los
+     documentos que otros equipos escribieron desde la última bajada
+     (marca de tiempo del servidor, sync_ts) y después se aplican en una
+     transacción. Mientras se aplican, los triggers no anotan cambios, así lo
+     bajado no se vuelve a subir. Lo que no se pudo aplicar se guarda y se
+     reintenta en cada sincronización.
   3. Subida. Triggers de SQLite anotan en SyncLog cada alta o modificación;
      se sube solo lo pendiente con upsert por uuid. Un cambio se marca como
      sincronizado recién cuando la nube confirmó la escritura: si se corta a
@@ -145,12 +150,22 @@ def _guardar_estado(conn, clave, valor):
 
 
 def _id_equipo(conn):
-    """Identificador de este equipo, para no bajar lo que subió él mismo."""
+    """
+    Identificador de este equipo, para no bajar lo que subió él mismo.
+
+    Va atado al nombre de la PC: si la base se copia a otra computadora, esa
+    copia recibe un id nuevo. Si no, las dos se creerían el mismo equipo y
+    ninguna bajaría los cambios de la otra.
+    """
     equipo = _leer_estado(conn, "equipo")
-    if not equipo:
+    host = socket.gethostname()
+    # Sin host guardado (versión anterior) también se genera uno nuevo: la
+    # base pudo haberse copiado antes de este control. Para el equipo original
+    # no cambia nada, a lo sumo vuelve a bajar lo suyo y queda igual.
+    if not equipo or _leer_estado(conn, "equipo_host") != host:
         equipo = str(uuidlib.uuid4())
         _guardar_estado(conn, "equipo", equipo)
-        conn.commit()
+        _guardar_estado(conn, "equipo_host", host)
     return equipo
 
 
@@ -179,6 +194,17 @@ def _uuid_para(conn, tabla, fila):
     if tabla == "Asistencias":
         return _uuid_natural("asistencia", _uuid_de(conn, "Alumnos", fila["id_alumno"]),
                              fila["fecha_clase"])
+    # Inscripciones y Auditoria no tienen un dato único, pero si dos equipos
+    # parten de la misma base (copiada o migrada igual) sus filas coinciden en
+    # todo: con un uuid derivado de esos datos se reconocen como el mismo
+    # registro en vez de duplicarse o chocar.
+    if tabla == "Inscripciones":
+        return _uuid_natural("inscripcion", _uuid_de(conn, "Alumnos", fila["id_alumno"]),
+                             _uuid_de(conn, "Grupos", fila["id_grupo"]),
+                             fila["periodo"], fila["fecha_inscripcion"])
+    if tabla == "Auditoria":
+        return _uuid_natural("auditoria", fila["usuario"], fila["accion"], fila["entidad"],
+                             fila["id_entidad"], fila["datos"], fila["fecha"])
     return str(uuidlib.uuid4())
 
 
@@ -194,6 +220,45 @@ def _id_local(conn, tabla, uuid):
     return fila[0] if fila else None
 
 
+def _migrar_uuids_aleatorios(conn):
+    """
+    Una sola vez: las Inscripciones y la Auditoria que recibieron un uuid
+    aleatorio (versión anterior) pierden su uuid para recibir el derivado de
+    sus datos. Los uuid viejos se guardan para borrar de la nube los
+    documentos subidos con ellos (eran aleatorios: solo los generó esta base).
+    """
+    if _leer_estado(conn, "uuids_naturales_v2"):
+        return
+    viejos = {}
+    for tabla in ("Inscripciones", "Auditoria"):
+        uuids = [r[0] for r in conn.execute(
+            f"SELECT uuid FROM {tabla} WHERE uuid IS NOT NULL")]
+        if uuids:
+            viejos[tabla] = uuids
+            conn.execute(f"UPDATE {tabla} SET uuid = NULL")
+    if viejos:
+        anteriores = json.loads(_leer_estado(conn, "uuids_a_borrar") or "{}")
+        for tabla, uuids in viejos.items():
+            anteriores.setdefault(tabla, []).extend(uuids)
+        _guardar_estado(conn, "uuids_a_borrar", json.dumps(anteriores))
+    _guardar_estado(conn, "uuids_naturales_v2", "1")
+
+
+def _borrar_uuids_viejos(conn, db_cloud):
+    """
+    Borra de la nube los documentos con uuid reemplazado. Va antes de la
+    bajada, así no se vuelven a descargar. No se filtra por origen: el id del
+    equipo pudo cambiar desde que se subieron.
+    """
+    pendientes = json.loads(_leer_estado(conn, "uuids_a_borrar") or "{}")
+    if not pendientes:
+        return
+    for tabla, uuids in pendientes.items():
+        for lote in _lotes(uuids, TAMANIO_LOTE):
+            db_cloud[tabla.lower()].delete_many({"uuid": {"$in": lote}})
+    conn.execute("DELETE FROM SyncEstado WHERE clave = 'uuids_a_borrar'")
+
+
 def _asignar_uuids(conn):
     """
     Da uuid a los registros que todavía no tienen (los recién creados).
@@ -201,6 +266,7 @@ def _asignar_uuids(conn):
     El UPDATE dispara el trigger, así que quedan pendientes de subir.
     """
     conn.execute("BEGIN")
+    _migrar_uuids_aleatorios(conn)
     for tabla, pk in TABLAS_SINCRONIZADAS.items():
         filas = conn.execute(f"SELECT * FROM {tabla} WHERE uuid IS NULL").fetchall()
         for fila in filas:
@@ -346,21 +412,52 @@ def _describir(tabla, doc):
     return f"registro de {tabla}"
 
 
-def _bajar_cambios(conn, db_cloud, equipo, resultado):
+def _descargar(conn, db_cloud, equipo):
     """
-    Trae de la nube lo que escribieron otros equipos desde la última bajada y
-    lo aplica en la base local. Retorna la nueva marca de tiempo de bajada.
+    Trae de la nube, sin tocar la base local, lo que escribieron otros equipos
+    desde la última bajada más los documentos que antes no se pudieron aplicar.
+
+    Se hace antes de abrir la transacción: así la base no queda bloqueada
+    mientras se espera a la red y la pantalla puede seguir guardando.
+
+    Retorna ({tabla: [documentos ordenados por sync_ts]}, nueva marca de tiempo).
     """
     marca = _leer_estado(conn, "ultima_bajada")
+    reintentos = json.loads(_leer_estado(conn, "bajada_pendiente") or "{}")
     filtro = {"uuid": {"$exists": True}, "origen": {"$ne": equipo}}
     if marca:
         filtro["sync_ts"] = {"$gt": datetime.datetime.fromisoformat(marca) - MARGEN_BAJADA}
 
     nueva_marca = marca
+    documentos = {}
+    for tabla in TABLAS_SINCRONIZADAS:
+        coleccion = db_cloud[tabla.lower()]
+        por_uuid = {d["uuid"]: d for d in coleccion.find(filtro)}
+        for lote in _lotes(reintentos.get(tabla, []), TAMANIO_LOTE):
+            for d in coleccion.find({"uuid": {"$in": lote}, "origen": {"$ne": equipo}}):
+                por_uuid.setdefault(d["uuid"], d)
+        docs = sorted(por_uuid.values(),
+                      key=lambda d: d.get("sync_ts") or datetime.datetime.min)
+        for d in docs:
+            ts = d.get("sync_ts")
+            if ts and (not nueva_marca or ts.isoformat() > nueva_marca):
+                nueva_marca = ts.isoformat()
+        documentos[tabla] = docs
+    return documentos, nueva_marca
+
+
+def _aplicar_bajada(conn, documentos, resultado):
+    """
+    Aplica en la base local los documentos bajados. Retorna {tabla: [uuid]}
+    de los que no se pudieron aplicar, para reintentarlos en la próxima
+    sincronización (por ejemplo, cuando llegue el registro relacionado o se
+    resuelva el choque con una regla local).
+    """
+    fallidos = {}
     for tabla in TABLAS_SINCRONIZADAS:   # en orden: padres antes que hijos
         columnas = _columnas(conn, tabla)
         bajados = 0
-        for doc in db_cloud[tabla.lower()].find(filtro).sort("sync_ts", 1):
+        for doc in documentos.get(tabla, []):
             conn.execute("SAVEPOINT registro")
             try:
                 estado = _aplicar_documento(conn, tabla, doc, columnas)
@@ -370,25 +467,26 @@ def _bajar_cambios(conn, db_cloud, equipo, resultado):
             except (sqlite3.IntegrityError, ValueError) as e:
                 conn.execute("ROLLBACK TO registro")
                 conn.execute("RELEASE registro")
+                fallidos.setdefault(tabla, []).append(doc["uuid"])
                 resultado["conflictos"].append(f"No se aplicó {_describir(tabla, doc)}: {e}")
-            ts = doc.get("sync_ts")
-            if ts and (not nueva_marca or ts.isoformat() > nueva_marca):
-                nueva_marca = ts.isoformat()
         if bajados:
             resultado["registros_descargados"] += bajados
             resultado["tablas_descargadas"].append(tabla.lower())
-    return nueva_marca
+    return fallidos
 
 
 def _bajar(conn, db_cloud, equipo, resultado):
-    """Aplica la bajada en una sola transacción, con los triggers en pausa."""
+    """Descarga y después aplica en una sola transacción, con los triggers en pausa."""
+    documentos, nueva_marca = _descargar(conn, db_cloud, equipo)
+
     conn.execute("BEGIN")
     try:
         _guardar_estado(conn, "aplicando_descarga", "1")
-        nueva_marca = _bajar_cambios(conn, db_cloud, equipo, resultado)
+        fallidos = _aplicar_bajada(conn, documentos, resultado)
         conn.execute("DELETE FROM SyncEstado WHERE clave = 'aplicando_descarga'")
         if nueva_marca:
             _guardar_estado(conn, "ultima_bajada", nueva_marca)
+        _guardar_estado(conn, "bajada_pendiente", json.dumps(fallidos))
         conn.commit()
     except Exception:
         conn.rollback()
@@ -438,6 +536,7 @@ def sincronizar(automatica=False):
 
         # 1) Bajar primero: si un registro cambió en los dos lados, el más
         #    nuevo gana y la subida no pisa algo más reciente de la nube.
+        _borrar_uuids_viejos(conn, db_cloud)
         _bajar(conn, db_cloud, equipo, resultado)
 
         # 2) Subir lo pendiente de este equipo
