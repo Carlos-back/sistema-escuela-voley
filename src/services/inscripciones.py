@@ -25,9 +25,9 @@ MSG_GRUPO_INEXISTENTE = "El grupo seleccionado no existe."
 MSG_GRUPO_INACTIVO = "El grupo seleccionado no está activo."
 MSG_DUPLICADA = "El alumno ya tiene una inscripción vigente en el período {periodo}."
 MSG_SIN_CUPO = "{grupo} no tiene cupo disponible ({ocupados}/{cupo})."
-MSG_MOTIVO_OBLIGATORIO = "Debe seleccionar el motivo de la anulación."
+MSG_MOTIVO_OBLIGATORIO = "Debe seleccionar el motivo de la baja."
 MSG_DETALLE_CORTO = "Describí el motivo con al menos {minimo} caracteres."
-MSG_NO_VIGENTE = "Solo se pueden anular inscripciones vigentes."
+MSG_NO_VIGENTE = "Solo se pueden dar de baja inscripciones vigentes."
 
 # Motivos de anulación: lista cerrada para poder agruparlos en el informe.
 MOTIVOS_ANULACION = (
@@ -287,11 +287,11 @@ def anular_inscripcion(id_inscripcion, motivo, detalle=None, usuario=None):
         _anular_en_tx(cursor, insc, motivo, detalle, usuario)
         conn.commit()
         return True, (f"Inscripción de {insc['nombre']} {insc['apellido']} en "
-                      f"{insc['nombre_grupo']} anulada. Se liberó un lugar del cupo.")
+                      f"{insc['nombre_grupo']} dada de baja. Se liberó un lugar del cupo.")
     except Exception as e:
         conn.rollback()
-        print(f"Error al anular inscripción: {e}")
-        return False, "Ocurrió un error al anular la inscripción."
+        print(f"Error al dar de baja la inscripción: {e}")
+        return False, "Ocurrió un error al dar de baja la inscripción."
     finally:
         conn.close()
 
@@ -387,7 +387,7 @@ def fila_listado(insc: dict):
         insc["nombre_grupo"],
         insc["periodo"],
         insc["fecha_inscripcion"],
-        insc["estado"].capitalize(),
+        "Dada de baja" if insc["estado"] == "anulada" else insc["estado"].capitalize(),
     )
 
 
@@ -563,7 +563,7 @@ def exportar_informe_pdf(path, informe, usuario=None):
                   estilos["Heading2"]),
         Paragraph(f"Ocupación general: <b>{t['porcentaje']}%</b> "
                   f"({t['vigentes']} de {t['cupo']} lugares). "
-                  f"Altas del período: {t['altas']}. Anulaciones: {t['anuladas']}.",
+                  f"Altas del período: {t['altas']}. Bajas: {t['anuladas']}.",
                   estilos["Normal"]),
         Spacer(1, 0.5 * cm),
         Paragraph("Ocupación por grupo", estilos["Heading3"]),
@@ -581,14 +581,14 @@ def exportar_informe_pdf(path, informe, usuario=None):
     elementos += [tabla, Spacer(1, 0.6 * cm),
                   Paragraph("Movimientos del período", estilos["Heading3"])]
 
-    filas_mov = [["Grupo", "Altas", "Anuladas"]]
+    filas_mov = [["Grupo", "Altas", "Bajas"]]
     for g in informe["grupos"]:
         filas_mov.append([g["nombre_grupo"], g["altas"], g["anuladas"]])
     filas_mov.append(["Total", t["altas"], t["anuladas"]])
     tabla_mov = Table(filas_mov, colWidths=[6 * cm, 3 * cm, 3 * cm])
     tabla_mov.setStyle(estilo_tabla(filas_totales=1))
     elementos += [tabla_mov, Spacer(1, 0.6 * cm),
-                  Paragraph("Anulaciones por motivo", estilos["Heading3"])]
+                  Paragraph("Bajas por motivo", estilos["Heading3"])]
 
     if informe["motivos"]:
         filas_mot = [["Motivo", "Cantidad"]] + [[m["motivo"], m["cantidad"]]
@@ -597,7 +597,7 @@ def exportar_informe_pdf(path, informe, usuario=None):
         tabla_mot.setStyle(estilo_tabla())
         elementos.append(tabla_mot)
     else:
-        elementos.append(Paragraph("No hubo anulaciones en el período.", estilos["Normal"]))
+        elementos.append(Paragraph("No hubo bajas en el período.", estilos["Normal"]))
 
     try:
         doc = SimpleDocTemplate(path, pagesize=A4, topMargin=1.8 * cm, bottomMargin=2 * cm,

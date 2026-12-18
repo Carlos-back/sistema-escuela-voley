@@ -39,7 +39,7 @@ class InscripcionesListadoView(ctk.CTkFrame):
     }
     _COL_FLEX = "Alumno"
 
-    _ESTADOS = {"Todos": None, "Vigentes": "vigente", "Anuladas": "anulada",
+    _ESTADOS = {"Todos": None, "Vigentes": "vigente", "Dadas de baja": "anulada",
                 "Finalizadas": "finalizada"}
     _BADGE_ESTADO = {"vigente": "success", "anulada": "error", "finalizada": "neutral"}
     _TODOS_GRUPOS = "Todos los grupos"
@@ -242,7 +242,7 @@ class InscripcionesListadoView(ctk.CTkFrame):
         sf = ctk.CTkFrame(row_f, fg_color="transparent", width=self._ancho(5), height=46)
         sf.grid(row=0, column=5, padx=4, pady=2, sticky="ew")
         sf.pack_propagate(False)
-        make_badge(sf, text=insc["estado"].capitalize(),
+        make_badge(sf, text="Dada de baja" if insc["estado"] == "anulada" else insc["estado"].capitalize(),
                    variant=self._BADGE_ESTADO.get(insc["estado"], "neutral")).pack(side="left")
 
         af = ctk.CTkFrame(row_f, fg_color="transparent", width=self._ancho(6), height=46)
@@ -250,7 +250,7 @@ class InscripcionesListadoView(ctk.CTkFrame):
         af.pack_propagate(False)
         # HU02: solo el administrador y solo sobre inscripciones vigentes
         if self._es_admin and insc["estado"] == "vigente":
-            make_button(af, text="🚫 Anular", variant="ghost", size="sm",
+            make_button(af, text="🚫 Dar de baja", variant="ghost", size="sm",
                         border_color=COLORS["error"], border_width=1, width=90,
                         text_color=COLORS["error"],
                         command=lambda i=insc: self._abrir_anulacion(i)).pack(side="left")
@@ -271,7 +271,7 @@ class InscripcionesListadoView(ctk.CTkFrame):
         if not exito:
             return mensaje
         self.refrescar()
-        CTkMessagebox(title="Inscripción anulada", message=mensaje, icon="check",
+        CTkMessagebox(title="Inscripción dada de baja", message=mensaje, icon="check",
                       option_1="OK")
         return None
 

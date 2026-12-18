@@ -158,7 +158,7 @@ class AlumnosFormView(ctk.CTkFrame):
         for g in grupos:
             etiqueta = f"{g['nombre_grupo']} — {g['horario']}"
             if g.get("estado") and g["estado"] != "activo":
-                etiqueta += "  (inactivo)"
+                etiqueta += "  (dado de baja)"
             self._grupos_map[etiqueta] = g["id_grupo"]
 
         valores = list(self._grupos_map.keys()) or [PLACEHOLDER_GRUPO]

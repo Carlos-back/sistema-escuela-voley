@@ -17,7 +17,7 @@ class AnularInscripcionDialog(ctk.CTkToplevel):
 
     El motivo es obligatorio y sale de una lista cerrada (así el informe los
     puede agrupar). Si es "Otro", hay que describirlo con 10+ caracteres.
-    El botón "Anular inscripción" se habilita solo cuando el motivo es válido.
+    El botón "Dar de baja inscripción" se habilita solo cuando el motivo es válido.
 
     on_confirmar(insc, motivo, detalle) -> str | None : retorna el error a
     mostrar, o None si la anulación salió bien (y el diálogo se cierra).
@@ -28,7 +28,7 @@ class AnularInscripcionDialog(ctk.CTkToplevel):
         self._insc = inscripcion
         self._on_confirmar = on_confirmar
 
-        self.title("Anular inscripción")
+        self.title("Dar de baja inscripción")
         self.geometry("460x430")
         self.resizable(False, False)
         self.configure(fg_color=COLORS["white"])
@@ -46,13 +46,13 @@ class AnularInscripcionDialog(ctk.CTkToplevel):
         ctk.CTkFrame(self, height=4, fg_color=COLORS["error"], corner_radius=0
                      ).grid(row=0, column=0, sticky="ew")
 
-        make_label(self, "🚫  Anular inscripción", variant="h3"
+        make_label(self, "🚫  Dar de baja inscripción", variant="h3"
                    ).grid(row=1, column=0, sticky="w", padx=24, pady=(18, 4))
         insc = self._insc
         make_label(self, f"{insc['nombre']} {insc['apellido']} · {insc['nombre_grupo']} · "
                          f"Período {insc['periodo']}", variant="muted"
                    ).grid(row=2, column=0, sticky="w", padx=24)
-        make_label(self, "La inscripción no se borra: queda anulada con su motivo\n"
+        make_label(self, "La inscripción no se borra: queda dada de baja con su motivo\n"
                          "y se libera un lugar del cupo del grupo.",
                    variant="caption", justify="left"
                    ).grid(row=3, column=0, sticky="w", padx=24, pady=(6, 12))
@@ -85,7 +85,7 @@ class AnularInscripcionDialog(ctk.CTkToplevel):
         botones.grid(row=9, column=0, sticky="e", padx=24, pady=(10, 20))
         make_button(botones, text="Cancelar", variant="secondary",
                     command=self.destroy).pack(side="left", padx=(0, 10))
-        self._confirmar_btn = make_button(botones, text="  Anular inscripción",
+        self._confirmar_btn = make_button(botones, text="  Dar de baja inscripción",
                                           variant="danger", command=self._confirmar)
         self._confirmar_btn.pack(side="left")
         self._validar()

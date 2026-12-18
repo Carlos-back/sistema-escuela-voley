@@ -162,7 +162,7 @@ class GruposDetalleView(ctk.CTkFrame):
         for w in self._estado_container.winfo_children():
             w.destroy()
         make_badge(self._estado_container,
-                   text="Activo" if es_activo else "Inactivo",
+                   text="Activo" if es_activo else "Dado de baja",
                    variant="success" if es_activo else "neutral").pack()
 
         # Acciones
@@ -184,7 +184,7 @@ class GruposDetalleView(ctk.CTkFrame):
                     ).pack(side="left", padx=(0, 10))
 
         if es_activo:
-            make_button(btn_row, text="🚫  Desactivar", variant="danger",
+            make_button(btn_row, text="🚫  Dar de baja", variant="danger",
                         command=self._confirmar_desactivar).pack(side="left")
         else:
             make_button(btn_row, text="♻  Reactivar", variant="success",
@@ -195,12 +195,12 @@ class GruposDetalleView(ctk.CTkFrame):
     # ──────────────────────────────────────────────────────────
     def _confirmar_desactivar(self):
         msg = CTkMessagebox(
-            title="Desactivar grupo",
-            message=f"¿Está seguro de desactivar el grupo '{self._grupo.get('nombre_grupo')}'?",
-            icon="question", option_1="Cancelar", option_2="Desactivar",
+            title="Dar de baja grupo",
+            message=f"¿Está seguro de dar de baja el grupo '{self._grupo.get('nombre_grupo')}'?",
+            icon="question", option_1="Cancelar", option_2="Dar de baja",
             button_color=COLORS["error"], button_hover_color="#C53030",
         )
-        if msg.get() == "Desactivar":
+        if msg.get() == "Dar de baja":
             self._on_desactivar(self._grupo)
 
     def _confirmar_reactivar(self):

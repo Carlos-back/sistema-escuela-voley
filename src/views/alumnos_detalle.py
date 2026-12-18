@@ -157,7 +157,7 @@ class AlumnosDetalleView(ctk.CTkFrame):
 
         grupo = self._alumno.get("nombre_grupo") or "—"
         if self._alumno.get("estado_grupo") and self._alumno["estado_grupo"] != "activo":
-            grupo += "  (grupo inactivo)"
+            grupo += "  (grupo dado de baja)"
         self._grupo_label.configure(text=grupo)
         self._horario_label.configure(text=self._alumno.get("horario") or "—")
         self._inscripcion_label.configure(text=self._alumno.get("fecha_inscripcion") or "—")
@@ -166,7 +166,7 @@ class AlumnosDetalleView(ctk.CTkFrame):
         for w in self._estado_container.winfo_children():
             w.destroy()
         make_badge(self._estado_container,
-                   text="Activo" if es_activo else "Inactivo",
+                   text="Activo" if es_activo else "Dado de baja",
                    variant="success" if es_activo else "neutral").pack()
 
         # Acciones
@@ -187,7 +187,7 @@ class AlumnosDetalleView(ctk.CTkFrame):
             make_button(btn_row, text="✏  Editar", variant="primary",
                         command=lambda: self._on_editar(self._alumno)
                         ).pack(side="left", padx=(0, 10))
-            make_button(btn_row, text="🚫  Desactivar", variant="danger",
+            make_button(btn_row, text="🚫  Dar de baja", variant="danger",
                         command=self._confirmar_desactivar).pack(side="left")
         else:
             make_button(btn_row, text="♻  Reactivar", variant="success",
@@ -201,13 +201,13 @@ class AlumnosDetalleView(ctk.CTkFrame):
 
     def _confirmar_desactivar(self):
         msg = CTkMessagebox(
-            title="Desactivar alumno",
-            message=f"¿Desactivar a {self._nombre()}?\n"
+            title="Dar de baja alumno",
+            message=f"¿Dar de baja a {self._nombre()}?\n"
                     "Conserva todos sus datos e historial.",
-            icon="question", option_1="Cancelar", option_2="Desactivar",
+            icon="question", option_1="Cancelar", option_2="Dar de baja",
             button_color=COLORS["error"], button_hover_color="#C53030",
         )
-        if msg.get() == "Desactivar":
+        if msg.get() == "Dar de baja":
             self._on_desactivar(self._alumno)
 
     def _confirmar_reactivar(self):

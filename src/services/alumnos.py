@@ -378,7 +378,7 @@ def baja_logica_alumno(id_alumno, nuevo_estado='inactivo', usuario=None):
         )
 
         conn.commit()
-        accion = "desactivado" if nuevo_estado == "inactivo" else "reactivado"
+        accion = "dado de baja" if nuevo_estado == "inactivo" else "reactivado"
         return True, f"Alumno {alumno['nombre']} {alumno['apellido']} {accion} correctamente."
     except Exception as e:
         print(f"Error al cambiar el estado del alumno: {e}")

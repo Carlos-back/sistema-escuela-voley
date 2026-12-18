@@ -26,21 +26,27 @@ class DashboardView(ctk.CTkFrame):
     Parámetros:
         parent : frame contenedor
         user   : dict con datos del usuario actual
+        on_navigate : callback(view_name) para los accesos rápidos
     """
 
-    def __init__(self, parent, user: dict):
+    def __init__(self, parent, user: dict, on_navigate=None):
         super().__init__(parent, fg_color=COLORS["bg"], corner_radius=0)
         self._user = user or {}
+        self._on_navigate = on_navigate
+        self._es_profesor = self._user.get("rol", "").lower() == "profesor"
         self._stats = obtener_resumen_dashboard()
         self._clases = obtener_proximas_clases()
-        self._ingresos_mensuales = obtener_ingresos_mensuales()
+        self._ingresos_mensuales = (None if self._es_profesor
+                                    else obtener_ingresos_mensuales())
         
         # MOCK de actividad para visualización (esto podría venir de logs en una versión futura)
         self._actividad = [
             {"hora": "09:15", "texto": "Nuevo alumno inscripto: Valentina Ruiz",    "tipo": "alumno"},
-            {"hora": "10:30", "texto": "Pago recibido: $5.000 — Lucas Pérez",        "tipo": "pago"},
+            {"hora": "10:30", "texto": "Pago recibido: $25.000 — Lucas Pérez",        "tipo": "pago"},
             {"hora": "11:00", "texto": "Clase de Avanzadas — Prof. García",          "tipo": "clase"},
         ]
+        if self._es_profesor:
+            self._actividad = [a for a in self._actividad if a["tipo"] != "pago"]
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -100,6 +106,10 @@ class DashboardView(ctk.CTkFrame):
              "Sincronizado",
              COLORS["info"]),
         ]
+        if self._es_profesor:
+            kpis = [k for k in kpis if k[1] != "Recaudación Semanal"]
+            body.grid_columnconfigure(3, weight=0)
+
         for i, (icon, titulo, valor, sub, color) in enumerate(kpis):
             self._make_kpi_card(body, row=0, col=i,
                                 icon=icon, titulo=titulo,
@@ -107,21 +117,27 @@ class DashboardView(ctk.CTkFrame):
 
         body.grid_rowconfigure(1, weight=1)
 
-        # ── Gráfico ───────────────────────────────────────────
-        chart_frame = make_card(body)
-        chart_frame.grid(row=1, column=0, columnspan=3,
-                         sticky="nsew", padx=(12, 6), pady=12)
-        chart_frame.grid_columnconfigure(0, weight=1)
-        chart_frame.grid_rowconfigure(1, weight=1)
+        if not self._es_profesor:
+            # ── Gráfico ───────────────────────────────────────────
+            chart_frame = make_card(body)
+            chart_frame.grid(row=1, column=0, columnspan=3,
+                             sticky="nsew", padx=(12, 6), pady=12)
+            chart_frame.grid_columnconfigure(0, weight=1)
+            chart_frame.grid_rowconfigure(1, weight=1)
 
-        make_label(chart_frame, "📈  Ingresos mensuales", variant="bold"
-                   ).grid(row=0, column=0, sticky="w", padx=20, pady=(16, 0))
+            make_label(chart_frame, "📈  Ingresos mensuales", variant="bold"
+                       ).grid(row=0, column=0, sticky="w", padx=20, pady=(16, 0))
 
-        self._build_chart(chart_frame)
+            self._build_chart(chart_frame)
 
         # ── Actividad reciente ────────────────────────────────
         activity_frame = make_card(body)
-        activity_frame.grid(row=1, column=3, sticky="nsew", padx=(6, 12), pady=12)
+        if self._es_profesor:
+            activity_frame.grid(row=1, column=0, columnspan=3,
+                                sticky="nsew", padx=12, pady=12)
+        else:
+            activity_frame.grid(row=1, column=3, sticky="nsew",
+                                padx=(6, 12), pady=12)
         activity_frame.grid_columnconfigure(0, weight=1)
 
         make_label(activity_frame, "🕐  Actividad reciente", variant="bold"
@@ -145,7 +161,7 @@ class DashboardView(ctk.CTkFrame):
                          ).grid(row=0, column=0, padx=(10, 6), pady=8)
             ctk.CTkLabel(row_f, text=item["texto"],
                          font=FONTS.SM(), text_color="#374151",
-                         anchor="w", wraplength=160, justify="left",
+                         anchor="w", wraplength=600 if self._es_profesor else 160, justify="left",
                          ).grid(row=0, column=1, sticky="w", padx=(0, 10), pady=8)
 
         ctk.CTkLabel(activity_frame, text="", height=10).grid(
@@ -159,15 +175,21 @@ class DashboardView(ctk.CTkFrame):
         make_label(quick, "Accesos rápidos", variant="overline"
                    ).grid(row=0, column=0, columnspan=4, sticky="w", padx=4, pady=(0, 8))
 
-        accesos = [
-            ("➕  Nuevo Alumno",   "primary"),
-            ("💳  Registrar Pago", "success"),
-            ("📋  Ver Listados",   "info"),
-            ("📊  Reportes",       "warning"),
-        ]
-        for i, (texto, variant) in enumerate(accesos):
+        if self._es_profesor:
+            accesos = [
+                ("🎓  Listado de alumnos", "primary", "alumnos_listado"),
+                ("💳  Registrar Pago",     "success", None),
+            ]
+        else:
+            accesos = [
+                ("➕  Nuevo Alumno",   "primary", None),
+                ("💳  Registrar Pago", "success", None),
+                ("📋  Ver Listados",   "info",    None),
+                ("📊  Reportes",       "warning", None),
+            ]
+        for i, (texto, variant, destino) in enumerate(accesos):
             make_button(quick, text=texto, variant=variant,
-                        command=lambda: None,  # TODO: conectar con backend
+                        command=lambda d=destino: self._ir_a(d),
                         ).grid(row=1, column=i, sticky="ew", padx=4)
 
     # ──────────────────────────────────────────────────────────
@@ -176,7 +198,8 @@ class DashboardView(ctk.CTkFrame):
     def _make_kpi_card(self, parent, row, col, icon, titulo, valor, sub, color):
         card = make_card(parent)
         card.grid(row=row, column=col, sticky="nsew",
-                  padx=(12 if col == 0 else 6, 12 if col == 3 else 6), pady=12)
+                  padx=(12 if col == 0 else 6,
+                        12 if col == (2 if self._es_profesor else 3) else 6), pady=12)
         card.grid_columnconfigure(0, weight=1)
 
         # Barra de color lateral
@@ -231,6 +254,10 @@ class DashboardView(ctk.CTkFrame):
         canvas.draw()
         canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew",
                                     padx=16, pady=(8, 16))
+
+    def _ir_a(self, destino):
+        if destino and self._on_navigate:
+            self._on_navigate(destino)
 
     def _get_saludo(self) -> str:
         h = datetime.now().hour

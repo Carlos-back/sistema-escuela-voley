@@ -3,8 +3,81 @@ Flamingo Sys — Gestión Integral Voley
 views/grupos_form.py — Formulario de Alta de Grupo (HU01 / KAN-24)
 """
 
+import re
+
 import customtkinter as ctk
 from theme import COLORS, FONTS, RADIUS, make_button, make_entry, make_label, make_card, make_divider
+
+
+DIAS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+HORAS = [f"{h:02d}:{m:02d}" for h in range(8, 24) for m in (0, 30)]
+SIN_HORA = "--:--"
+
+
+class SelectorHorario(ctk.CTkFrame):
+    def __init__(self, parent, on_change):
+        super().__init__(parent, fg_color=COLORS["white"], corner_radius=8,
+                         border_width=2, border_color=COLORS["border"])
+        self._on_change = on_change
+        self.grid_columnconfigure(0, weight=1)
+
+        dias = ctk.CTkFrame(self, fg_color="transparent")
+        dias.grid(row=0, column=0, sticky="w", padx=10, pady=(10, 4))
+        self._dias = {}
+        for i, dia in enumerate(DIAS):
+            var = ctk.BooleanVar(value=False)
+            ctk.CTkCheckBox(dias, text=dia, variable=var, font=FONTS.SM(),
+                            text_color=COLORS["text_dark"], width=110,
+                            fg_color=COLORS["primary"],
+                            hover_color=COLORS["primary_hover"],
+                            command=self._on_change,
+                            ).grid(row=i // 4, column=i % 4, sticky="w", pady=3)
+            self._dias[dia] = var
+
+        horas = ctk.CTkFrame(self, fg_color="transparent")
+        horas.grid(row=1, column=0, sticky="w", padx=10, pady=(4, 10))
+        self._inicio = self._combo(horas, "Desde", 0)
+        self._fin = self._combo(horas, "Hasta", 2)
+
+    def _combo(self, parent, texto, columna):
+        ctk.CTkLabel(parent, text=texto, font=FONTS.SM(),
+                     text_color=COLORS["text_dark"]
+                     ).grid(row=0, column=columna, padx=(0, 6))
+        combo = ctk.CTkComboBox(parent, values=HORAS, width=100, state="readonly",
+                                command=lambda _: self._on_change())
+        combo.set(SIN_HORA)
+        combo.grid(row=0, column=columna + 1, padx=(0, 18))
+        return combo
+
+    def get(self) -> str:
+        """Texto del horario, o "" si está incompleto o el fin no es posterior."""
+        dias = [d for d, v in self._dias.items() if v.get()]
+        inicio, fin = self._inicio.get(), self._fin.get()
+        if not dias or SIN_HORA in (inicio, fin) or fin <= inicio:
+            return ""
+        texto = dias[0] if len(dias) == 1 else f"{', '.join(dias[:-1])} y {dias[-1]}"
+        return f"{texto} {inicio} a {fin}"
+
+    def delete(self, *_):
+        for var in self._dias.values():
+            var.set(False)
+        self._inicio.set(SIN_HORA)
+        self._fin.set(SIN_HORA)
+
+    def insert(self, _, valor: str):
+        """Marca lo que se pueda leer de un horario guardado (también los viejos)."""
+        valor = valor or ""
+        rango = re.search(rf"({'|'.join(DIAS)}) a ({'|'.join(DIAS)})", valor)
+        if rango:
+            desde, hasta = DIAS.index(rango[1]), DIAS.index(rango[2])
+            marcados = DIAS[desde:hasta + 1]
+        else:
+            marcados = [d for d in DIAS if d in valor]
+        for dia in marcados:
+            self._dias[dia].set(True)
+        for combo, hora in zip((self._inicio, self._fin),
+                               re.findall(r"\d{1,2}:\d{2}", valor)):
+            combo.set(hora.zfill(5))
 
 
 class GruposFormView(ctk.CTkFrame):
@@ -16,7 +89,7 @@ class GruposFormView(ctk.CTkFrame):
         on_cancelar  : callback() al presionar Cancelar
         on_registrar : callback(datos_dict) al confirmar
 
-    Campos: nombre (texto libre), horario (texto), descripción (texto).
+    Campos: nombre (texto libre), horario (días y horas), descripción (texto).
     Validación en tiempo real: resalta en rojo los obligatorios vacíos y
     mantiene el botón 'Guardar' deshabilitado mientras falten.
     """
@@ -79,8 +152,7 @@ class GruposFormView(ctk.CTkFrame):
 
         self._add_field(card, 2, "nombre", "🏷  Nombre del grupo *",
                         "Ej: Sub-15 Competitivo")
-        self._add_field(card, 3, "horario", "🕐  Horario *",
-                        "Ej: Lunes y Miércoles 18:00")
+        self._add_horario(card, 3)
         self._add_field(card, 4, "cupo", "👥  Cupo máximo de alumnos *",
                         "Ej: 20 (entre 1 y 100)")
         self._add_field(card, 5, "descripcion", "📝  Descripción",
@@ -126,6 +198,24 @@ class GruposFormView(ctk.CTkFrame):
         self._campos[campo_id] = entry
         self._errores[campo_id] = err
 
+    def _add_horario(self, parent, row):
+        container = ctk.CTkFrame(parent, fg_color="transparent")
+        container.grid(row=row, column=0, sticky="ew", padx=20, pady=6)
+        container.grid_columnconfigure(0, weight=1)
+
+        make_label(container, "🕐  Horario *", variant="label").grid(
+            row=0, column=0, sticky="w", pady=(0, 4))
+
+        selector = SelectorHorario(
+            container, on_change=lambda: self._on_field_change("horario"))
+        selector.grid(row=1, column=0, sticky="ew")
+
+        err = make_label(container, "", variant="error")
+        err.grid(row=2, column=0, sticky="w")
+
+        self._campos["horario"] = selector
+        self._errores["horario"] = err
+
     # ──────────────────────────────────────────────────────────
     # Validación
     # ──────────────────────────────────────────────────────────
@@ -148,7 +238,10 @@ class GruposFormView(ctk.CTkFrame):
         if not valor:
             etiqueta = self._ETIQUETAS[campo_id]
             entry.configure(border_color=COLORS["error"], border_width=2)
-            err_label.configure(text=f"⚠  {etiqueta} es obligatorio")
+            mensaje = f"⚠  {etiqueta} es obligatorio"
+            if campo_id == "horario":
+                mensaje += ": elegí días y horas (el fin después del inicio)"
+            err_label.configure(text=mensaje)
             return False
         if campo_id == "cupo" and not (valor.isdigit() and 1 <= int(valor) <= 100):
             entry.configure(border_color=COLORS["error"], border_width=2)

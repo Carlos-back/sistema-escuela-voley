@@ -12,6 +12,13 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+# Modo demostración:  python src/main.py --demo
+# Usa una base local y una base en la nube propias, con datos de ejemplo.
+MODO_DEMO = "--demo" in sys.argv
+if MODO_DEMO:
+    os.environ["DB_NAME"] = "flamingo_demo.db"
+    os.environ["MONGO_DB_NAME"] = "flamingo_demo"
+
 # ── Design system centralizado ────────────────────────────────────
 from theme import COLORS
 
@@ -39,9 +46,13 @@ import services.grupos as grupos_service
 import services.alumnos as alumnos_service
 import services.inscripciones as inscripciones_service
 from db.database import init_db
+from config.config import Config
 
 
 # Inicializar base de datos y migraciones
+if MODO_DEMO and not os.path.exists(Config.DB_PATH):
+    from setup_db import cargar_demo
+    cargar_demo()   # primera vez: crea los datos de ejemplo
 init_db()
 
 # Vistas que se muestran dentro del área de contenido (post-login)
@@ -122,7 +133,8 @@ class FlamingoApp(ctk.CTk):
         self.sidebar.grid(row=0, column=0, sticky="nsew")
 
         self.views["dashboard"] = DashboardView(
-            self.content_frame, user=self.current_user
+            self.content_frame, user=self.current_user,
+            on_navigate=self.show_view,
         )
         self.views["usuarios_listado"] = UsuariosListadoView(
             self.content_frame,

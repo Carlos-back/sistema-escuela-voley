@@ -241,7 +241,7 @@ def desactivar_grupo(id_grupo, usuario=None):
         grupo = dict(grupo)
 
         if grupo["estado"] == "inactivo":
-            return False, "El grupo ya está inactivo."
+            return False, "El grupo ya está dado de baja."
 
         # Bloqueo: no desactivar si tiene alumnos activos
         cursor.execute(
@@ -251,11 +251,11 @@ def desactivar_grupo(id_grupo, usuario=None):
         alumnos_activos = cursor.fetchone()[0]
         vigentes, _periodo = _vigentes_maximos(cursor, id_grupo)
         if vigentes > 0 and alumnos_activos == 0:
-            return False, (f"No se puede desactivar: el grupo tiene {vigentes} "
+            return False, (f"No se puede dar de baja: el grupo tiene {vigentes} "
                            f"inscripción(es) vigente(s).")
         if alumnos_activos > 0:
             return False, (
-                f"No se puede desactivar: el grupo tiene {alumnos_activos} "
+                f"No se puede dar de baja: el grupo tiene {alumnos_activos} "
                 f"alumno(s) activo(s)."
             )
 
@@ -269,10 +269,10 @@ def desactivar_grupo(id_grupo, usuario=None):
             conn=conn,
         )
         conn.commit()
-        return True, f"Grupo '{grupo['nombre_grupo']}' desactivado correctamente."
+        return True, f"Grupo '{grupo['nombre_grupo']}' dado de baja correctamente."
     except Exception as e:
-        print(f"Error al desactivar grupo: {e}")
-        return False, "Ocurrió un error al desactivar el grupo."
+        print(f"Error al dar de baja el grupo: {e}")
+        return False, "Ocurrió un error al dar de baja el grupo."
     finally:
         conn.close()
 

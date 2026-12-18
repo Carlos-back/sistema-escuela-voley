@@ -17,13 +17,13 @@ class InformeOcupacionView(ctk.CTkFrame):
     """
     Informe para el administrador: por cada grupo, cupo, inscriptos, lugares
     libres, % de ocupación y estado (Disponible / Casi completo / Completo),
-    con fila de totales; movimientos del período (altas y anulaciones) y
+    con fila de totales; movimientos del período (altas y bajas) y
     anulaciones agrupadas por motivo. Se exporta a PDF.
     """
 
     _COLUMNAS = (("Grupo", 150), ("Horario", 190), ("Cupo", 60), ("Inscriptos", 85),
                  ("Libres", 60), ("Ocupación", 150), ("Estado", 120),
-                 ("Altas", 60), ("Anuladas", 75))
+                 ("Altas", 60), ("Bajas", 75))
     _BADGE = {"Completo": "error", "Casi completo": "warning", "Disponible": "success"}
 
     def __init__(self, parent, usuario):
@@ -45,7 +45,7 @@ class InformeOcupacionView(ctk.CTkFrame):
                      corner_radius=0).grid(row=0, column=0, columnspan=3, sticky="ew")
         make_label(header, "📊  Informe de ocupación", variant="h2"
                    ).grid(row=1, column=0, sticky="w", padx=28, pady=(16, 4))
-        make_label(header, "Ocupación de cada grupo, altas y anulaciones del período.",
+        make_label(header, "Ocupación de cada grupo, altas y bajas del período.",
                    variant="muted").grid(row=2, column=0, sticky="w", padx=28, pady=(0, 16))
         self._pdf_btn = make_button(header, text="  ⬇  Exportar a PDF", variant="primary",
                                     command=self._exportar_pdf)
@@ -109,7 +109,7 @@ class InformeOcupacionView(ctk.CTkFrame):
                  ("Inscriptos", f"{t['vigentes']} / {t['cupo']}", COLORS["text_dark"]),
                  ("Lugares libres", str(t["libres"]), COLORS["success"]),
                  ("Altas del período", str(t["altas"]), COLORS["info"]),
-                 ("Anulaciones", str(t["anuladas"]), COLORS["error"])]
+                 ("Bajas", str(t["anuladas"]), COLORS["error"])]
         for i, (titulo, valor, color) in enumerate(datos):
             fila.grid_columnconfigure(i, weight=1, uniform="tarjeta")
             card = make_card(fila)
@@ -185,11 +185,11 @@ class InformeOcupacionView(ctk.CTkFrame):
     def _render_motivos(self):
         card = make_card(self._body)
         card.grid(row=2, column=0, sticky="ew", padx=12, pady=8)
-        make_label(card, "Anulaciones por motivo", variant="h3"
+        make_label(card, "Bajas por motivo", variant="h3"
                    ).pack(anchor="w", padx=20, pady=(16, 8))
         motivos = self._informe["motivos"]
         if not motivos:
-            make_label(card, "No hubo anulaciones en el período.", variant="muted"
+            make_label(card, "No hubo bajas en el período.", variant="muted"
                        ).pack(anchor="w", padx=20, pady=(0, 16))
             return
         maximo = max(m["cantidad"] for m in motivos)

@@ -34,7 +34,7 @@ class AlumnosListadoView(ctk.CTkFrame):
     }
     _COL_FLEX = "Alumno"
 
-    _ESTADOS = {"Todos": None, "Activos": "activo", "Inactivos": "inactivo"}
+    _ESTADOS = {"Todos": None, "Activos": "activo", "Dados de baja": "inactivo"}
 
     def __init__(self, parent, rol, on_nuevo, on_editar, on_desactivar, on_reactivar, on_ver):
         super().__init__(parent, fg_color=COLORS["bg"], corner_radius=0)
@@ -196,7 +196,7 @@ class AlumnosListadoView(ctk.CTkFrame):
         sf.grid(row=0, column=3, padx=4, pady=2, sticky="ew")
         sf.pack_propagate(False)
         es_activo = alumno.get("estado", "activo") == "activo"
-        make_badge(sf, text="Activo" if es_activo else "Inactivo",
+        make_badge(sf, text="Activo" if es_activo else "Dado de baja",
                    variant="success" if es_activo else "neutral").pack(side="left")
 
         # Acciones — 'Ver' para todos; el resto (HU02 / HU04) solo admin,
@@ -214,7 +214,7 @@ class AlumnosListadoView(ctk.CTkFrame):
             make_button(af, text="✏ Editar", variant="ghost", size="sm",
                         border_color=COLORS["primary"], border_width=1, width=72,
                         command=lambda a=alumno: self._on_editar(a)).pack(side="left", padx=(0, 6))
-            make_button(af, text="🚫 Desactivar", variant="ghost", size="sm",
+            make_button(af, text="🚫 Dar de baja", variant="ghost", size="sm",
                         border_color=COLORS["error"], border_width=1, width=100,
                         text_color=COLORS["error"],
                         command=lambda a=alumno: self._confirmar_desactivar(a)).pack(side="left")
@@ -232,13 +232,13 @@ class AlumnosListadoView(ctk.CTkFrame):
 
     def _confirmar_desactivar(self, alumno: dict):
         msg = CTkMessagebox(
-            title="Desactivar alumno",
-            message=f"¿Desactivar a {self._nombre_de(alumno)}?\n"
+            title="Dar de baja alumno",
+            message=f"¿Dar de baja a {self._nombre_de(alumno)}?\n"
                     "Conserva todos sus datos e historial.",
-            icon="question", option_1="Cancelar", option_2="Desactivar",
+            icon="question", option_1="Cancelar", option_2="Dar de baja",
             button_color=COLORS["error"], button_hover_color="#C53030",
         )
-        if msg.get() == "Desactivar":
+        if msg.get() == "Dar de baja":
             self._on_desactivar(alumno)
 
     def _confirmar_reactivar(self, alumno: dict):

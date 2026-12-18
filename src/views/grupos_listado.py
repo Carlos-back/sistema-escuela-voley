@@ -22,8 +22,8 @@ class GruposListadoView(ctk.CTkFrame):
         "Nombre": 160,
         "Horario": 180,
         "Descripción": 190,
-        "Estado": 85,
-        "Acciones": 250,
+        "Estado": 110,
+        "Acciones": 265,
     }
 
     def __init__(self, parent, rol, on_nuevo, on_editar, on_desactivar, on_reactivar, on_ver):
@@ -84,7 +84,7 @@ class GruposListadoView(ctk.CTkFrame):
 
         self._estado_var = ctk.StringVar(value="Todos")
         ctk.CTkSegmentedButton(
-            search_bar, values=["Todos", "Activos", "Inactivos"],
+            search_bar, values=["Todos", "Activos", "Dados de baja"],
             variable=self._estado_var,
             font=FONTS.BASE(), height=40,
             selected_color=COLORS["primary"], selected_hover_color=COLORS["primary_hover"],
@@ -117,7 +117,7 @@ class GruposListadoView(ctk.CTkFrame):
     def _texto_contador(self) -> str:
         activos = sum(1 for g in self._grupos if g.get("estado") == "activo")
         inactivos = len(self._grupos) - activos
-        return f"  {activos} activo{'s' if activos != 1 else ''}  ·  {inactivos} inactivo{'s' if inactivos != 1 else ''}"
+        return f"  {activos} activo{'s' if activos != 1 else ''}  ·  {inactivos} dado{'s' if inactivos != 1 else ''} de baja"
 
     def _configurar_columnas(self, contenedor):
         """Distribuye el ancho: 'Descripción' se estira, el resto usa minsize.
@@ -145,7 +145,7 @@ class GruposListadoView(ctk.CTkFrame):
         filtrados = self._grupos
         if estado_sel == "Activos":
             filtrados = [g for g in filtrados if g.get("estado") == "activo"]
-        elif estado_sel == "Inactivos":
+        elif estado_sel == "Dados de baja":
             filtrados = [g for g in filtrados if g.get("estado") == "inactivo"]
 
         if termino:
@@ -206,7 +206,7 @@ class GruposListadoView(ctk.CTkFrame):
         sf.grid(row=0, column=3, padx=4, pady=2, sticky="ew")
         sf.pack_propagate(False)
         es_activo = grupo.get("estado", "activo") == "activo"
-        make_badge(sf, text="Activo" if es_activo else "Inactivo",
+        make_badge(sf, text="Activo" if es_activo else "Dado de baja",
                    variant="success" if es_activo else "neutral").pack(side="left")
 
         # --- ACCIONES (Ver para todos; el resto solo admin, contextual por estado) ---
@@ -224,8 +224,8 @@ class GruposListadoView(ctk.CTkFrame):
                 make_button(af, text="✏ Editar", variant="ghost", size="sm",
                             border_color=COLORS["primary"], border_width=1, width=72,
                             command=lambda g=grupo: self._on_editar(g)).pack(side="left", padx=(0, 6))
-                make_button(af, text="🚫 Baja", variant="ghost", size="sm",
-                            border_color=COLORS["error"], border_width=1, width=70,
+                make_button(af, text="🚫 Dar de baja", variant="ghost", size="sm",
+                            border_color=COLORS["error"], border_width=1, width=100,
                             text_color=COLORS["error"],
                             command=lambda g=grupo: self._confirmar_desactivar(g)).pack(side="left")
             else:
@@ -239,12 +239,12 @@ class GruposListadoView(ctk.CTkFrame):
     # ──────────────────────────────────────────────────────────
     def _confirmar_desactivar(self, grupo: dict):
         msg = CTkMessagebox(
-            title="Desactivar grupo",
-            message=f"¿Está seguro de desactivar el grupo '{grupo['nombre_grupo']}'?",
-            icon="question", option_1="Cancelar", option_2="Desactivar",
+            title="Dar de baja grupo",
+            message=f"¿Está seguro de dar de baja el grupo '{grupo['nombre_grupo']}'?",
+            icon="question", option_1="Cancelar", option_2="Dar de baja",
             button_color=COLORS["error"], button_hover_color="#C53030",
         )
-        if msg.get() == "Desactivar":
+        if msg.get() == "Dar de baja":
             self._on_desactivar(grupo)
 
     def _confirmar_reactivar(self, grupo: dict):
