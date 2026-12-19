@@ -3,7 +3,9 @@ Flamingo Sys — Gestión Integral Voley
 views/alumnos_listado.py — Listado de Alumnos (HU03 / HU04)
 """
 
+import tkinter as tk
 import customtkinter as ctk
+from components.tabla_rapida import ArmadoPorLotes, nueva_fila, celda, boton_fila
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge
 from services.alumnos import listar_alumnos
 from CTkMessagebox import CTkMessagebox
@@ -113,6 +115,7 @@ class AlumnosListadoView(ctk.CTkFrame):
             scrollbar_button_hover_color=COLORS["primary_hover"])
         self._scroll_area.grid(row=1, column=0, sticky="nsew")
         self._scroll_area.grid_columnconfigure(0, weight=1)
+        self._armado = ArmadoPorLotes(self._scroll_area)
         self._aplicar_filtros()
 
     def _texto_contador(self) -> str:
@@ -125,13 +128,13 @@ class AlumnosListadoView(ctk.CTkFrame):
                 i, minsize=w, weight=(1 if col == self._COL_FLEX else 0))
 
     def _build_header_row(self, parent):
-        hr = ctk.CTkFrame(parent, fg_color="#F8FAFC", corner_radius=0)
-        hr.grid(row=0, column=0, sticky="ew")
+        # Mismas celdas que las filas; a la derecha, el lugar de la barra de scroll.
+        hr = tk.Frame(parent, bg="#F8FAFC", bd=0, highlightthickness=0)
+        hr.grid(row=0, column=0, sticky="ew", padx=(0, 18))
         self._configurar_columnas(hr)
-        for i, col in enumerate(self._col_widths):
-            cf = ctk.CTkFrame(hr, fg_color="transparent", height=32)
+        for i, (col, ancho) in enumerate(self._col_widths.items()):
+            cf = celda(hr, ancho, 32)
             cf.grid(row=0, column=i, padx=(20 if i == 0 else 4, 4), pady=5, sticky="ew")
-            cf.pack_propagate(False)
             make_label(cf, col.upper(), variant="overline", anchor="w"
                        ).pack(side="left", fill="x", expand=True)
 
@@ -151,78 +154,57 @@ class AlumnosListadoView(ctk.CTkFrame):
         self._render_rows(self._alumnos, mensaje_vacio)
 
     def _render_rows(self, alumnos, mensaje_vacio="No hay alumnos cargados"):
-        for widget in self._scroll_area.winfo_children():
-            widget.destroy()
-        if not alumnos:
-            make_label(self._scroll_area, mensaje_vacio, variant="muted"
-                       ).grid(row=0, column=0, pady=40)
-            return
-        for idx, a in enumerate(alumnos):
-            self._build_data_row(self._scroll_area, idx, a)
+        """Filas livianas y por lotes; si los datos no cambiaron, no rearma nada."""
+        self._armado.mostrar(alumnos, self._build_data_row, mensaje_vacio)
 
-    def _build_data_row(self, parent, idx, alumno):
+    def _build_data_row(self, idx, alumno):
         bg = COLORS["white"] if idx % 2 == 0 else "#FAFAFA"
-        row_h = 48
-        row_f = ctk.CTkFrame(parent, fg_color=bg, corner_radius=0)
-        row_f.grid(row=idx, column=0, sticky="ew")
+        row_f = nueva_fila(self._scroll_area, idx, bg)
         self._configurar_columnas(row_f)
-        ctk.CTkFrame(row_f, height=1, fg_color=COLORS["border"],
-                     corner_radius=0).place(relx=0, rely=1.0, relwidth=1, y=-1)
+        anchos = list(self._col_widths.values())
 
         # Alumno (nombre + apellido)
-        nf = ctk.CTkFrame(row_f, fg_color="transparent", height=row_h)
+        nf = celda(row_f, anchos[0])
         nf.grid(row=0, column=0, padx=(20, 4), pady=2, sticky="ew")
-        nf.pack_propagate(False)
         nombre_completo = f"{alumno.get('nombre','')} {alumno.get('apellido','')}".strip()
         make_label(nf, nombre_completo or "—", variant="bold", anchor="w"
                    ).pack(side="left", fill="x", expand=True)
 
         # DNI
-        df = ctk.CTkFrame(row_f, fg_color="transparent", height=row_h)
+        df = celda(row_f, anchos[1])
         df.grid(row=0, column=1, padx=4, pady=2, sticky="ew")
-        df.pack_propagate(False)
         make_label(df, str(alumno.get("dni", "—")), variant="body", anchor="w"
                    ).pack(side="left", fill="x", expand=True)
 
         # Grupo
-        gf = ctk.CTkFrame(row_f, fg_color="transparent", height=row_h)
+        gf = celda(row_f, anchos[2])
         gf.grid(row=0, column=2, padx=4, pady=2, sticky="ew")
-        gf.pack_propagate(False)
         make_label(gf, alumno.get("nombre_grupo") or "—", variant="muted", anchor="w"
                    ).pack(side="left", fill="x", expand=True)
 
         # Estado
-        sf = ctk.CTkFrame(row_f, fg_color="transparent", height=row_h)
+        sf = celda(row_f, anchos[3])
         sf.grid(row=0, column=3, padx=4, pady=2, sticky="ew")
-        sf.pack_propagate(False)
         es_activo = alumno.get("estado", "activo") == "activo"
         make_badge(sf, text="Activo" if es_activo else "Dado de baja",
                    variant="success" if es_activo else "neutral").pack(side="left")
 
         # Acciones — 'Ver' para todos; el resto (HU02 / HU04) solo admin,
         # contextual según el estado
-        af = ctk.CTkFrame(row_f, fg_color="transparent", height=row_h)
+        af = celda(row_f, anchos[4])
         af.grid(row=0, column=4, padx=4, pady=2, sticky="ew")
-        af.pack_propagate(False)
-        make_button(af, text="👁 Ver", variant="ghost", size="sm",
-                    border_color=COLORS["border"], border_width=1, width=58,
-                    text_color=COLORS["text_dark"],
-                    command=lambda a=alumno: self._on_ver(a)).pack(side="left", padx=(0, 6))
+        boton_fila(af, "👁 Ver", COLORS["border"], lambda a=alumno: self._on_ver(a),
+                   texto_color=COLORS["text_dark"]).pack(side="left", padx=(0, 6))
         if not self._es_admin:
             return
         if es_activo:
-            make_button(af, text="✏ Editar", variant="ghost", size="sm",
-                        border_color=COLORS["primary"], border_width=1, width=72,
-                        command=lambda a=alumno: self._on_editar(a)).pack(side="left", padx=(0, 6))
-            make_button(af, text="🚫 Dar de baja", variant="ghost", size="sm",
-                        border_color=COLORS["error"], border_width=1, width=100,
-                        text_color=COLORS["error"],
-                        command=lambda a=alumno: self._confirmar_desactivar(a)).pack(side="left")
+            boton_fila(af, "✏ Editar", COLORS["primary"],
+                       lambda a=alumno: self._on_editar(a)).pack(side="left", padx=(0, 6))
+            boton_fila(af, "🚫 Dar de baja", COLORS["error"],
+                       lambda a=alumno: self._confirmar_desactivar(a)).pack(side="left")
         else:
-            make_button(af, text="♻ Reactivar", variant="ghost", size="sm",
-                        border_color=COLORS["success"], border_width=1, width=100,
-                        text_color=COLORS["success"],
-                        command=lambda a=alumno: self._confirmar_reactivar(a)).pack(side="left")
+            boton_fila(af, "♻ Reactivar", COLORS["success"],
+                       lambda a=alumno: self._confirmar_reactivar(a)).pack(side="left")
 
     # ──────────────────────────────────────────────────────────
     # Confirmaciones (modales)

@@ -6,9 +6,11 @@ views/inscripciones_listado.py — Listado de Inscripciones (Sprint 5, HU02 / HU
 import datetime
 from tkinter import filedialog
 
+import tkinter as tk
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 
+from components.tabla_rapida import ArmadoPorLotes, nueva_fila, celda, boton_fila
 from theme import COLORS, FONTS, RADIUS, make_badge, make_button, make_card, make_label
 from services import inscripciones as insc_service
 from services.grupos import listar_grupos
@@ -132,6 +134,7 @@ class InscripcionesListadoView(ctk.CTkFrame):
             scrollbar_button_hover_color=COLORS["primary_hover"])
         self._scroll_area.grid(row=1, column=0, sticky="nsew")
         self._scroll_area.grid_columnconfigure(0, weight=1)
+        self._armado = ArmadoPorLotes(self._scroll_area)
 
         self._cargar_opciones()
         self._aplicar_filtros()
@@ -165,14 +168,14 @@ class InscripcionesListadoView(ctk.CTkFrame):
                 i, minsize=w, weight=(1 if col == self._COL_FLEX else 0))
 
     def _build_header_row(self, parent):
-        hr = ctk.CTkFrame(parent, fg_color="#F8FAFC", corner_radius=0)
-        hr.grid(row=0, column=0, sticky="ew")
+        # Mismas celdas que las filas; a la derecha, el lugar de la barra de scroll.
+        hr = tk.Frame(parent, bg="#F8FAFC", bd=0, highlightthickness=0)
+        hr.grid(row=0, column=0, sticky="ew", padx=(0, 18))
         self._configurar_columnas(hr)
         for i, (col, ancho) in enumerate(self._col_widths.items()):
             texto = col.upper() if (col != "Acciones" or self._es_admin) else ""
-            cf = ctk.CTkFrame(hr, fg_color="transparent", width=ancho, height=32)
+            cf = celda(hr, ancho, 32)
             cf.grid(row=0, column=i, padx=(20 if i == 0 else 4, 4), pady=5, sticky="ew")
-            cf.pack_propagate(False)
             make_label(cf, texto, variant="overline", anchor="w"
                        ).pack(side="left", fill="x", expand=True)
 
@@ -204,33 +207,24 @@ class InscripcionesListadoView(ctk.CTkFrame):
         self._render_rows()
 
     def _render_rows(self):
-        for widget in self._scroll_area.winfo_children():
-            widget.destroy()
-        if not self._inscripciones:
-            make_label(self._scroll_area, "Sin resultados para la búsqueda realizada",
-                       variant="muted").grid(row=0, column=0, pady=40)
-            return
-        for idx, insc in enumerate(self._inscripciones):
-            self._build_data_row(idx, insc)
+        """Filas livianas y por lotes; si los datos no cambiaron, no rearma nada."""
+        self._armado.mostrar(self._inscripciones, self._build_data_row,
+                             "Sin resultados para la búsqueda realizada")
 
     def _ancho(self, col):
         return list(self._col_widths.values())[col]
 
     def _celda(self, row_f, col, texto, variant="body", primera=False):
-        f = ctk.CTkFrame(row_f, fg_color="transparent", width=self._ancho(col), height=46)
+        f = celda(row_f, self._ancho(col), 46)
         f.grid(row=0, column=col, padx=(20 if primera else 4, 4), pady=2, sticky="ew")
-        f.pack_propagate(False)
         make_label(f, str(texto), variant=variant, anchor="w").pack(side="left", fill="x",
                                                                     expand=True)
         return f
 
     def _build_data_row(self, idx, insc):
         bg = COLORS["white"] if idx % 2 == 0 else "#FAFAFA"
-        row_f = ctk.CTkFrame(self._scroll_area, fg_color=bg, corner_radius=0)
-        row_f.grid(row=idx, column=0, sticky="ew")
+        row_f = nueva_fila(self._scroll_area, idx, bg)
         self._configurar_columnas(row_f)
-        ctk.CTkFrame(row_f, height=1, fg_color=COLORS["border"],
-                     corner_radius=0).place(relx=0, rely=1.0, relwidth=1, y=-1)
 
         alumno, dni, grupo, periodo, fecha, _estado = insc_service.fila_listado(insc)
         self._celda(row_f, 0, alumno, "bold", primera=True)
@@ -239,21 +233,17 @@ class InscripcionesListadoView(ctk.CTkFrame):
         self._celda(row_f, 3, periodo)
         self._celda(row_f, 4, fecha, "muted")
 
-        sf = ctk.CTkFrame(row_f, fg_color="transparent", width=self._ancho(5), height=46)
+        sf = celda(row_f, self._ancho(5), 46)
         sf.grid(row=0, column=5, padx=4, pady=2, sticky="ew")
-        sf.pack_propagate(False)
         make_badge(sf, text="Dada de baja" if insc["estado"] == "anulada" else insc["estado"].capitalize(),
                    variant=self._BADGE_ESTADO.get(insc["estado"], "neutral")).pack(side="left")
 
-        af = ctk.CTkFrame(row_f, fg_color="transparent", width=self._ancho(6), height=46)
+        af = celda(row_f, self._ancho(6), 46)
         af.grid(row=0, column=6, padx=4, pady=2, sticky="ew")
-        af.pack_propagate(False)
         # HU02: solo el administrador y solo sobre inscripciones vigentes
         if self._es_admin and insc["estado"] == "vigente":
-            make_button(af, text="🚫 Dar de baja", variant="ghost", size="sm",
-                        border_color=COLORS["error"], border_width=1, width=90,
-                        text_color=COLORS["error"],
-                        command=lambda i=insc: self._abrir_anulacion(i)).pack(side="left")
+            boton_fila(af, "🚫 Dar de baja", COLORS["error"],
+                       lambda i=insc: self._abrir_anulacion(i)).pack(side="left")
         elif insc["estado"] == "anulada" and insc.get("motivo_anulacion"):
             make_label(af, insc["motivo_anulacion"], variant="caption", anchor="w"
                        ).pack(side="left")
