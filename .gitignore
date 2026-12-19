@@ -29,3 +29,6 @@ trace.txt
 # Empaquetado (PyInstaller)
 build/
 dist/
+
+# Conexión a la nube que se entrega con el instalador
+instalador/cliente.env
