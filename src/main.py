@@ -304,6 +304,8 @@ class FlamingoApp(ctk.CTk):
         """Accesos rápidos del dashboard: las altas pasan por su handler."""
         if destino == "alumnos_form":
             self._handle_nuevo_alumno()
+        elif destino == "inscripciones_form":
+            self._handle_nueva_inscripcion()
         else:
             self.show_view(destino)
 

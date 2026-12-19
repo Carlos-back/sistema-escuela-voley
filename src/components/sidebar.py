@@ -29,7 +29,7 @@ class Sidebar(ctk.CTkFrame):
         ("alumnos_listado",  "Alumnos",          "🎓"),
         ("inscripciones_listado", "Inscripciones", "📋"),
         ("informe_ocupacion", "Informes",        "📊"),
-        ("pagos",            "Pagos",            "💳"),
+        # "Pagos" vuelve al menú cuando exista su pantalla.
         ("usuarios_listado", "Gestión Usuarios", "👥"),
         ("perfil",           "Mi Perfil",        "👤"),
     ]

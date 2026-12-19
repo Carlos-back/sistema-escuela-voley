@@ -83,3 +83,53 @@ def obtener_ingresos_mensuales():
         return {"labels": labels, "valores": valores}
     finally:
         conn.close()
+
+
+def obtener_actividad_reciente(incluir_pagos=True, limite=5):
+    """
+    Últimos movimientos reales para el panel "Actividad reciente":
+    inscripciones, bajas de inscripción y (solo si incluir_pagos) pagos.
+    Retorna [{"fecha": "dd/mm", "texto": ..., "tipo": "alumno"|"alerta"|"pago"}],
+    del más nuevo al más viejo.
+    """
+    conn = get_connection()
+    if not conn:
+        return []
+    consultas = [
+        ("""SELECT i.fecha_inscripcion, 'alumno',
+                   'Inscripción: ' || a.nombre || ' ' || a.apellido || ' — ' || g.nombre_grupo
+            FROM Inscripciones i
+            JOIN Alumnos a ON a.id_alumno = i.id_alumno
+            JOIN Grupos g ON g.id_grupo = i.id_grupo"""),
+        ("""SELECT i.fecha_anulacion, 'alerta',
+                   'Baja de inscripción: ' || a.nombre || ' ' || a.apellido
+            FROM Inscripciones i
+            JOIN Alumnos a ON a.id_alumno = i.id_alumno
+            WHERE i.estado = 'anulada' AND i.fecha_anulacion IS NOT NULL"""),
+    ]
+    if incluir_pagos:
+        consultas.append(
+            """SELECT p.fecha_pago, 'pago',
+                      'Pago recibido: ' || a.nombre || ' ' || a.apellido
+               FROM Pagos p JOIN Alumnos a ON a.id_alumno = p.id_alumno
+               WHERE p.estado = 'pagado' AND p.fecha_pago IS NOT NULL""")
+    # Hasta 2 de cada tipo, así los pagos (los más frecuentes) no tapan al resto.
+    por_tipo = 2 if len(consultas) > 2 else limite
+    try:
+        filas = []
+        for consulta in consultas:
+            filas += conn.execute(f"{consulta} ORDER BY 1 DESC LIMIT ?", (por_tipo,)).fetchall()
+        filas = sorted(filas, key=lambda f: f[0] or "", reverse=True)[:limite]
+        actividad = []
+        for fecha, tipo, texto in filas:
+            try:
+                corta = datetime.strptime(fecha[:10], "%Y-%m-%d").strftime("%d/%m")
+            except (TypeError, ValueError):
+                corta = ""
+            actividad.append({"fecha": corta, "texto": texto, "tipo": tipo})
+        return actividad
+    except Exception as e:
+        print(f"Error al obtener la actividad reciente: {e}")
+        return []
+    finally:
+        conn.close()

@@ -7,7 +7,8 @@ import customtkinter as ctk
 from datetime import datetime
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge
 from config.permisos import puede_ver
-from services.dashboard import obtener_resumen_dashboard, obtener_proximas_clases, obtener_ingresos_mensuales
+from services.dashboard import (obtener_resumen_dashboard, obtener_proximas_clases,
+                                obtener_ingresos_mensuales, obtener_actividad_reciente)
 
 try:
     import matplotlib
@@ -40,14 +41,8 @@ class DashboardView(ctk.CTkFrame):
         self._ingresos_mensuales = (None if self._es_profesor
                                     else obtener_ingresos_mensuales())
         
-        # MOCK de actividad para visualización (esto podría venir de logs en una versión futura)
-        self._actividad = [
-            {"hora": "09:15", "texto": "Nuevo alumno inscripto: Valentina Ruiz",    "tipo": "alumno"},
-            {"hora": "10:30", "texto": "Pago recibido: $25.000 — Lucas Pérez",        "tipo": "pago"},
-            {"hora": "11:00", "texto": "Clase de Avanzadas — Prof. García",          "tipo": "clase"},
-        ]
-        if self._es_profesor:
-            self._actividad = [a for a in self._actividad if a["tipo"] != "pago"]
+        # Últimos movimientos reales; el profesor no ve pagos.
+        self._actividad = obtener_actividad_reciente(incluir_pagos=not self._es_profesor)
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -157,7 +152,7 @@ class DashboardView(ctk.CTkFrame):
             row_f.grid(row=idx + 1, column=0, sticky="ew", padx=14, pady=3)
             row_f.grid_columnconfigure(1, weight=1)
 
-            ctk.CTkLabel(row_f, text=item["hora"],
+            ctk.CTkLabel(row_f, text=item["fecha"],
                          font=FONTS.XS(), text_color=fg, width=36,
                          ).grid(row=0, column=0, padx=(10, 6), pady=8)
             ctk.CTkLabel(row_f, text=item["texto"],
@@ -165,6 +160,9 @@ class DashboardView(ctk.CTkFrame):
                          anchor="w", wraplength=600 if self._es_profesor else 160, justify="left",
                          ).grid(row=0, column=1, sticky="w", padx=(0, 10), pady=8)
 
+        if not self._actividad:
+            make_label(activity_frame, "Todavía no hay movimientos.", variant="muted"
+                       ).grid(row=1, column=0, sticky="w", padx=20, pady=6)
         ctk.CTkLabel(activity_frame, text="", height=10).grid(
             row=len(self._actividad) + 1, column=0)
 
@@ -178,15 +176,16 @@ class DashboardView(ctk.CTkFrame):
 
         if self._es_profesor:
             accesos = [
-                ("🎓  Listado de alumnos", "primary", "alumnos_listado"),
-                ("💳  Registrar Pago",     "success", "pagos"),
+                ("🎓  Listado de alumnos",      "primary", "alumnos_listado"),
+                ("🏷  Listado de grupos",        "success", "grupos_listado"),
+                ("📋  Listado de inscripciones", "info",    "inscripciones_listado"),
             ]
         else:
             accesos = [
-                ("➕  Nuevo Alumno",   "primary", "alumnos_form"),
-                ("💳  Registrar Pago", "success", "pagos"),
-                ("📋  Ver Listados",   "info",    "alumnos_listado"),
-                ("📊  Reportes",       "warning", "informe_ocupacion"),
+                ("➕  Nuevo Alumno",      "primary", "alumnos_form"),
+                ("📝  Nueva Inscripción", "success", "inscripciones_form"),
+                ("📋  Ver Listados",      "info",    "alumnos_listado"),
+                ("📊  Reportes",          "warning", "informe_ocupacion"),
             ]
         # Nunca se muestra un acceso a una vista que el rol no puede abrir.
         rol = self._user.get("rol", "")
