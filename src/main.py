@@ -47,6 +47,7 @@ import services.alumnos as alumnos_service
 import services.inscripciones as inscripciones_service
 from db.database import init_db
 from config.config import Config
+from config.permisos import puede_ver
 
 
 # Inicializar base de datos y migraciones
@@ -134,7 +135,7 @@ class FlamingoApp(ctk.CTk):
 
         self.views["dashboard"] = DashboardView(
             self.content_frame, user=self.current_user,
-            on_navigate=self.show_view,
+            on_navigate=self._navegar_desde_dashboard,
         )
         self.views["usuarios_listado"] = UsuariosListadoView(
             self.content_frame,
@@ -219,8 +220,29 @@ class FlamingoApp(ctk.CTk):
     # ──────────────────────────────────────────────────────────────
     # Navegación
     # ──────────────────────────────────────────────────────────────
+    def _navegar_desde_dashboard(self, destino: str):
+        """Accesos rápidos del dashboard: las altas pasan por su handler."""
+        if destino == "alumnos_form":
+            self._handle_nuevo_alumno()
+        else:
+            self.show_view(destino)
+
     def show_view(self, view_name: str):
         """Muestra la vista indicada y oculta las demás."""
+        if view_name not in ["login", "recuperar"]:
+            rol = (self.current_user or {}).get("rol", "")
+            if not puede_ver(rol, view_name):
+                CTkMessagebox(title="Acceso restringido",
+                              message="Tu rol no tiene permiso para abrir esta sección.",
+                              icon="warning", option_1="OK")
+                return
+            if view_name not in self.views:
+                # Ítem del menú cuya pantalla todavía no existe (p. ej. Pagos):
+                # se avisa en lugar de dejar el área de contenido vacía.
+                CTkMessagebox(title="Próximamente",
+                              message="Esta sección todavía está en desarrollo.",
+                              icon="info", option_1="OK")
+                return
         for name in ["login", "recuperar"]:
             if name in self.views:
                 self.views[name].place_forget()

@@ -8,6 +8,7 @@ import threading
 from theme import COLORS, FONTS
 from db.sync import sincronizar, obtener_ultima_sincronizacion, contar_pendientes
 from CTkMessagebox import CTkMessagebox
+from config.permisos import puede_ver
 
 
 class Sidebar(ctk.CTkFrame):
@@ -21,15 +22,16 @@ class Sidebar(ctk.CTkFrame):
         width       : ancho fijo del sidebar (default 210)
     """
 
+    # Qué rol ve cada ítem lo define config/permisos.py.
     MENU_ITEMS = [
-        ("dashboard",        "Inicio",           "🏠",  None),
-        ("grupos_listado",   "Grupos",           "🏷",  ["administrador", "profesor"]),
-        ("alumnos_listado",  "Alumnos",          "🎓",  None),
-        ("inscripciones_listado", "Inscripciones", "📋",  None),
-        ("informe_ocupacion", "Informes",        "📊",  ["administrador"]),
-        ("pagos",            "Pagos",            "💳",  None),
-        ("usuarios_listado", "Gestión Usuarios", "👥",  ["administrador"]),
-        ("perfil",           "Mi Perfil",        "👤",  None),
+        ("dashboard",        "Inicio",           "🏠"),
+        ("grupos_listado",   "Grupos",           "🏷"),
+        ("alumnos_listado",  "Alumnos",          "🎓"),
+        ("inscripciones_listado", "Inscripciones", "📋"),
+        ("informe_ocupacion", "Informes",        "📊"),
+        ("pagos",            "Pagos",            "💳"),
+        ("usuarios_listado", "Gestión Usuarios", "👥"),
+        ("perfil",           "Mi Perfil",        "👤"),
     ]
 
     REINTENTO_MS = 5 * 60 * 1000   # reintento automático cada 5 minutos
@@ -98,8 +100,8 @@ class Sidebar(ctk.CTkFrame):
         rol_actual = self._user.get("rol", "").lower()
 
         row_idx = 0
-        for view_name, label, icon, roles in self.MENU_ITEMS:
-            if roles and rol_actual not in roles:
+        for view_name, label, icon in self.MENU_ITEMS:
+            if not puede_ver(rol_actual, view_name):
                 continue
             btn = self._make_nav_button(menu_frame, view_name, label, icon)
             btn.grid(row=row_idx, column=0, sticky="ew", pady=2)

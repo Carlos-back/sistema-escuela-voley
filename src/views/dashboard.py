@@ -6,6 +6,7 @@ views/dashboard.py — Panel principal (dashboard)
 import customtkinter as ctk
 from datetime import datetime
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge
+from config.permisos import puede_ver
 from services.dashboard import obtener_resumen_dashboard, obtener_proximas_clases, obtener_ingresos_mensuales
 
 try:
@@ -178,15 +179,18 @@ class DashboardView(ctk.CTkFrame):
         if self._es_profesor:
             accesos = [
                 ("🎓  Listado de alumnos", "primary", "alumnos_listado"),
-                ("💳  Registrar Pago",     "success", None),
+                ("💳  Registrar Pago",     "success", "pagos"),
             ]
         else:
             accesos = [
-                ("➕  Nuevo Alumno",   "primary", None),
-                ("💳  Registrar Pago", "success", None),
-                ("📋  Ver Listados",   "info",    None),
-                ("📊  Reportes",       "warning", None),
+                ("➕  Nuevo Alumno",   "primary", "alumnos_form"),
+                ("💳  Registrar Pago", "success", "pagos"),
+                ("📋  Ver Listados",   "info",    "alumnos_listado"),
+                ("📊  Reportes",       "warning", "informe_ocupacion"),
             ]
+        # Nunca se muestra un acceso a una vista que el rol no puede abrir.
+        rol = self._user.get("rol", "")
+        accesos = [a for a in accesos if puede_ver(rol, a[2])]
         for i, (texto, variant, destino) in enumerate(accesos):
             make_button(quick, text=texto, variant=variant,
                         command=lambda d=destino: self._ir_a(d),
