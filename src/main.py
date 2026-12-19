@@ -56,6 +56,51 @@ if MODO_DEMO and not os.path.exists(Config.DB_PATH):
     cargar_demo()   # primera vez: crea los datos de ejemplo
 init_db()
 
+
+def _preparar_primer_arranque():
+    """
+    Base recién creada (por ejemplo, la primera vez que se abre el ejecutable
+    en una PC): si hay nube configurada se bajan de ahí usuarios, grupos y
+    alumnos; si no hay nada, se crea el administrador por defecto.
+    """
+    from db.database import get_connection
+    conn = get_connection()
+    try:
+        if conn.execute("SELECT COUNT(*) FROM Usuarios").fetchone()[0]:
+            return   # no es el primer arranque
+        hay_nube = bool(Config.MONGODB_URI)
+        if hay_nube and not conn.execute("SELECT COUNT(*) FROM Alumnos").fetchone()[0]:
+            # Los grupos por defecto de init_db saldrían como cambios más
+            # nuevos que los de la nube y pisarían sus horarios: se descartan
+            # antes de bajar. Si la nube no trae grupos, init_db los repone.
+            conn.execute("DELETE FROM SyncLog WHERE tabla_afectada = 'Grupos' AND sincronizado = 0")
+            conn.execute("DELETE FROM Grupos")
+            conn.commit()
+    finally:
+        conn.close()
+
+    if hay_nube:
+        from db.sync import sincronizar
+        print("Primer arranque: descargando datos de la nube...")
+        resultado = sincronizar(automatica=True)
+        print(f"  descargados: {resultado.get('registros_descargados', 0)}"
+              + (f"  ({resultado['error']})" if resultado.get("error") else ""))
+    init_db()
+
+    conn = get_connection()
+    try:
+        sin_usuarios = not conn.execute("SELECT COUNT(*) FROM Usuarios").fetchone()[0]
+    finally:
+        conn.close()
+    if sin_usuarios:
+        user_service.crear_usuario("admin", "admin123", "administrador",
+                                   "Administrador", "Sistema")
+        print("Primer arranque: se creó el usuario admin (clave admin123).")
+
+
+if not MODO_DEMO:
+    _preparar_primer_arranque()
+
 # Vistas que se muestran dentro del área de contenido (post-login)
 VISTAS_PRINCIPALES = [
     "dashboard", "usuarios_listado", "usuarios_form",
@@ -67,6 +112,35 @@ VISTAS_PRINCIPALES = [
 # Vistas que se recargan desde la BD cada vez que se abren desde el menú
 VISTAS_CON_REFRESCO = ["grupos_listado", "alumnos_listado",
                        "inscripciones_listado", "informe_ocupacion"]
+
+class VistasBajoDemanda(dict):
+    """
+    Diccionario de vistas que crea cada pantalla recién cuando se la pide.
+
+    Armar todas las pantallas al iniciar sesión (listados con todas sus filas,
+    formularios, informe) bloqueaba la ventana varios segundos con la pantalla
+    de login a medio ocultar. `fabricas` guarda cómo crear cada una;
+    `nombre in vistas` solo es verdadero para las ya creadas.
+    """
+
+    def __init__(self, contenedor_principal):
+        super().__init__()
+        self.fabricas = {}
+        self._contenedor = contenedor_principal
+
+    def existe(self, nombre):
+        return nombre in self or nombre in self.fabricas
+
+    def __missing__(self, nombre):
+        if nombre not in self.fabricas:
+            raise KeyError(nombre)
+        vista = self.fabricas[nombre]()
+        self[nombre] = vista
+        if vista.master is self._contenedor:
+            vista.grid(row=0, column=0, sticky="nsew")
+            vista.grid_remove()
+        return vista
+
 
 ctk.set_appearance_mode("light")
 ctk.set_default_color_theme("blue")
@@ -86,6 +160,11 @@ class FlamingoApp(ctk.CTk):
         self.minsize(900, 600)
         self.configure(fg_color=COLORS["bg"])
         self._center_window(1200, 720)
+        # Recursos: junto al código, o dentro del ejecutable (sys._MEIPASS)
+        recursos = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        icono = os.path.join(recursos, "assets", "images", "flamingo.ico")
+        if os.path.exists(icono):
+            self.iconbitmap(icono)
 
         # Estado de sesión
         # TODO: conectar con backend — autenticación real
@@ -101,7 +180,7 @@ class FlamingoApp(ctk.CTk):
         self.content_frame.grid_rowconfigure(0, weight=1)
 
         self.sidebar = None
-        self.views = {}
+        self.views = VistasBajoDemanda(self.content_frame)
         self._init_auth_views()
         self.show_view("login")
 
@@ -133,22 +212,24 @@ class FlamingoApp(ctk.CTk):
         )
         self.sidebar.grid(row=0, column=0, sticky="nsew")
 
-        self.views["dashboard"] = DashboardView(
+        fabricas = {}
+
+        fabricas["dashboard"] = lambda: DashboardView(
             self.content_frame, user=self.current_user,
             on_navigate=self._navegar_desde_dashboard,
         )
-        self.views["usuarios_listado"] = UsuariosListadoView(
+        fabricas["usuarios_listado"] = lambda: UsuariosListadoView(
             self.content_frame,
             on_nuevo=self._handle_nuevo_usuario,
             on_editar=self._handle_editar_usuario,
         )
-        self.views["usuarios_form"] = UsuariosFormView(
+        fabricas["usuarios_form"] = lambda: UsuariosFormView(
             self.content_frame,
             on_cancelar=lambda: self.show_view("usuarios_listado"),
             on_registrar=self._handle_registrar_usuario,
         )
         rol_actual = (self.current_user or {}).get("rol", "")
-        self.views["grupos_listado"] = GruposListadoView(
+        fabricas["grupos_listado"] = lambda: GruposListadoView(
             self.content_frame,
             rol=rol_actual,
             on_nuevo=self._handle_nuevo_grupo,
@@ -157,12 +238,12 @@ class FlamingoApp(ctk.CTk):
             on_reactivar=self._handle_reactivar_grupo,
             on_ver=self._handle_ver_grupo,
         )
-        self.views["grupos_form"] = GruposFormView(
+        fabricas["grupos_form"] = lambda: GruposFormView(
             self.content_frame,
             on_cancelar=lambda: self.show_view("grupos_listado"),
             on_registrar=self._handle_registrar_grupo,
         )
-        self.views["grupos_detalle"] = GruposDetalleView(
+        fabricas["grupos_detalle"] = lambda: GruposDetalleView(
             self.content_frame,
             rol=rol_actual,
             on_volver=lambda: self.show_view("grupos_listado"),
@@ -170,7 +251,7 @@ class FlamingoApp(ctk.CTk):
             on_desactivar=self._handle_desactivar_grupo,
             on_reactivar=self._handle_reactivar_grupo,
         )
-        self.views["alumnos_listado"] = AlumnosListadoView(
+        fabricas["alumnos_listado"] = lambda: AlumnosListadoView(
             self.content_frame,
             rol=rol_actual,
             on_nuevo=self._handle_nuevo_alumno,
@@ -179,12 +260,12 @@ class FlamingoApp(ctk.CTk):
             on_reactivar=self._handle_reactivar_alumno,
             on_ver=self._handle_ver_alumno,
         )
-        self.views["alumnos_form"] = AlumnosFormView(
+        fabricas["alumnos_form"] = lambda: AlumnosFormView(
             self.content_frame,
             on_cancelar=lambda: self.show_view("alumnos_listado"),
             on_registrar=self._handle_registrar_alumno,
         )
-        self.views["alumnos_detalle"] = AlumnosDetalleView(
+        fabricas["alumnos_detalle"] = lambda: AlumnosDetalleView(
             self.content_frame,
             rol=rol_actual,
             on_volver=lambda: self.show_view("alumnos_listado"),
@@ -193,29 +274,28 @@ class FlamingoApp(ctk.CTk):
             on_reactivar=self._handle_reactivar_alumno,
         )
         usuario_actual = (self.current_user or {}).get("usuario")
-        self.views["inscripciones_listado"] = InscripcionesListadoView(
+        fabricas["inscripciones_listado"] = lambda: InscripcionesListadoView(
             self.content_frame,
             rol=rol_actual,
             usuario=usuario_actual,
             on_nueva=self._handle_nueva_inscripcion,
         )
-        self.views["inscripciones_form"] = InscripcionesFormView(
+        fabricas["inscripciones_form"] = lambda: InscripcionesFormView(
             self.content_frame,
             on_cancelar=lambda: self.show_view("inscripciones_listado"),
             on_registrar=self._handle_registrar_inscripcion,
         )
-        self.views["informe_ocupacion"] = InformeOcupacionView(
+        fabricas["informe_ocupacion"] = lambda: InformeOcupacionView(
             self.content_frame, usuario=usuario_actual,
         )
-        self.views["perfil"] = PerfilView(
+        fabricas["perfil"] = lambda: PerfilView(
             self.content_frame,
             user=self.current_user,
             on_guardado=self._handle_perfil_guardado,
         )
 
-        for view in VISTAS_PRINCIPALES:
-            self.views[view].grid(row=0, column=0, sticky="nsew")
-            self.views[view].grid_remove()
+        # Cada vista se crea la primera vez que se abre (ver VistasBajoDemanda).
+        self.views.fabricas.update(fabricas)
 
     # ──────────────────────────────────────────────────────────────
     # Navegación
@@ -236,7 +316,7 @@ class FlamingoApp(ctk.CTk):
                               message="Tu rol no tiene permiso para abrir esta sección.",
                               icon="warning", option_1="OK")
                 return
-            if view_name not in self.views:
+            if not self.views.existe(view_name):
                 # Ítem del menú cuya pantalla todavía no existe (p. ej. Pagos):
                 # se avisa en lugar de dejar el área de contenido vacía.
                 CTkMessagebox(title="Próximamente",
@@ -261,10 +341,12 @@ class FlamingoApp(ctk.CTk):
             if self.sidebar:
                 self.sidebar.grid(row=0, column=0, sticky="nsew")
                 self.sidebar.set_active(view_name)
-            if view_name in self.views:
-                if view_name in VISTAS_CON_REFRESCO:
-                    self.views[view_name].refrescar()
-                self.views[view_name].grid(row=0, column=0, sticky="nsew")
+            # Recién creada ya viene con datos frescos; si ya existía, se recarga.
+            recien_creada = view_name not in self.views
+            vista = self.views[view_name]
+            if view_name in VISTAS_CON_REFRESCO and not recien_creada:
+                vista.refrescar()
+            vista.grid(row=0, column=0, sticky="nsew")
             if self.sidebar:
                 self.sidebar.refrescar_estado_sync()
 
@@ -527,6 +609,7 @@ class FlamingoApp(ctk.CTk):
         """Cierra la sesión y limpia el estado."""
         auth_service.logout()
         self.current_user = None
+        self.views.fabricas.clear()   # las del próximo usuario se registran al entrar
         for name in VISTAS_PRINCIPALES:
             if name in self.views:
                 self.views[name].destroy()

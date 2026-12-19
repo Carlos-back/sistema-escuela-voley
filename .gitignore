@@ -25,3 +25,7 @@ test_*.py
 .idea/
 .DS_Store
 trace.txt
+
+# Empaquetado (PyInstaller)
+build/
+dist/
