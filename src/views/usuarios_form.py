@@ -7,6 +7,7 @@ import customtkinter as ctk
 import re
 from theme import COLORS, FONTS, RADIUS, make_button, make_entry, make_label, make_card, make_divider
 from services.auth import PREGUNTAS_SEGURIDAD
+from components.historial_cambios import RegistroCambiosCard
 
 
 class UsuariosFormView(ctk.CTkFrame):
@@ -103,6 +104,12 @@ class UsuariosFormView(ctk.CTkFrame):
                                        variant="primary",
                                        command=self._do_submit)
         self._submit_btn.pack(side="left")
+
+        # Quién creó y modificó el usuario (solo en edición)
+        self._cambios_card = RegistroCambiosCard(body, titulo="Historial del usuario")
+        self._cambios_card.grid(row=1, column=0, columnspan=2, sticky="ew",
+                                padx=20, pady=(0, 20))
+        self._cambios_card.grid_remove()
 
     # ──────────────────────────────────────────────────────────
     # Helpers de campos
@@ -373,6 +380,9 @@ class UsuariosFormView(ctk.CTkFrame):
         if hasattr(self, '_security_frame'):
             self._security_frame.grid_remove()
 
+        self._cambios_card.cargar("Usuarios", self._current_id)
+        self._cambios_card.grid()
+
     def limpiar(self):
         """Resetea el formulario al estado de nuevo usuario."""
         self._modo_edicion = False
@@ -407,3 +417,4 @@ class UsuariosFormView(ctk.CTkFrame):
         # Mostrar preguntas de seguridad al crear
         if hasattr(self, '_security_frame'):
             self._security_frame.grid()
+        self._cambios_card.grid_remove()

@@ -313,6 +313,12 @@ def _a_documento(conn, tabla, fila, equipo):
     doc = {k: v for k, v in dict(fila).items() if k != pk}
     for columna, tabla_padre in CLAVES_FORANEAS.get(tabla, {}).items():
         doc[f"{columna}_uuid"] = _uuid_de(conn, tabla_padre, doc.pop(columna))
+    if tabla == "Auditoria":
+        # id_entidad apunta a una tabla distinta según la fila: viaja también
+        # como uuid, así el otro equipo lo engancha a su propio registro.
+        doc["id_entidad_uuid"] = (_uuid_de(conn, fila["entidad"], fila["id_entidad"])
+                                  if fila["entidad"] in TABLAS_SINCRONIZADAS
+                                  and fila["id_entidad"] is not None else None)
     doc["modificado_en"] = (_fecha_cambio_local(conn, tabla, fila[pk])
                             or datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"))
     doc["origen"] = equipo
@@ -379,6 +385,10 @@ def _aplicar_documento(conn, tabla, doc, columnas):
         datos[columna] = id_padre
 
     id_existente = _id_local(conn, tabla, doc["uuid"])
+    if tabla == "Auditoria":
+        if id_existente is not None:
+            return "sin_cambios"   # la auditoría no se modifica, solo se agrega
+        datos["id_entidad"] = _id_entidad_auditoria(conn, doc)
     if id_existente is not None:
         actual = conn.execute(f"SELECT * FROM {tabla} WHERE {pk} = ?",
                               (id_existente,)).fetchone()
@@ -398,6 +408,24 @@ def _aplicar_documento(conn, tabla, doc, columnas):
         conn.execute(f"INSERT INTO {tabla} ({', '.join(datos)}) "
                      f"VALUES ({', '.join('?' * len(datos))})", list(datos.values()))
     return "aplicado"
+
+
+def _id_entidad_auditoria(conn, doc):
+    """
+    id local del registro al que se refiere una fila de auditoría bajada.
+    El id numérico del otro equipo no sirve acá (cada equipo numera distinto),
+    así que se busca por uuid. Si el registro todavía no llegó, se reintenta
+    en la próxima sincronización. Sin uuid (fila de una versión anterior o de
+    una tabla que no se sincroniza) queda sin vincular, para no atribuirle el
+    cambio a otro registro.
+    """
+    uuid_entidad = doc.get("id_entidad_uuid")
+    if not uuid_entidad or doc.get("entidad") not in TABLAS_SINCRONIZADAS:
+        return None
+    id_local = _id_local(conn, doc["entidad"], uuid_entidad)
+    if id_local is None:
+        raise ValueError(f"falta el registro relacionado en {doc['entidad']}")
+    return id_local
 
 
 def _describir(tabla, doc):

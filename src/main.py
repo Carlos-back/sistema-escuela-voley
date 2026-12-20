@@ -222,6 +222,7 @@ class FlamingoApp(ctk.CTk):
             self.content_frame,
             on_nuevo=self._handle_nuevo_usuario,
             on_editar=self._handle_editar_usuario,
+            usuario=(self.current_user or {}).get("usuario"),
         )
         fabricas["usuarios_form"] = lambda: UsuariosFormView(
             self.content_frame,
@@ -374,6 +375,7 @@ class FlamingoApp(ctk.CTk):
 
     def _handle_registrar_usuario(self, datos: dict):
         """Maneja la creación o edición de un usuario en la BD."""
+        usuario_actual = (self.current_user or {}).get("usuario")
         if self.views["usuarios_form"]._modo_edicion:
             # Edición
             id_u = datos.get("id_usuario")
@@ -384,7 +386,8 @@ class FlamingoApp(ctk.CTk):
                 apellido=datos["apellido"],
                 email=datos["email"],
                 rol=datos["rol"].lower(),
-                contrasena=datos["password"]
+                contrasena=datos["password"],
+                usuario_actual=usuario_actual,
             )
         else:
             # Nuevo
@@ -394,7 +397,8 @@ class FlamingoApp(ctk.CTk):
                 apellido=datos["apellido"],
                 email=datos["email"],
                 contrasena=datos["password"] or "123456",
-                rol=datos["rol"].lower()
+                rol=datos["rol"].lower(),
+                usuario_actual=usuario_actual,
             )
             exito = bool(id_u)
 
@@ -597,8 +601,10 @@ class FlamingoApp(ctk.CTk):
         if self.current_user:
             exito = user_service.editar_usuario(
                 id_usuario=self.current_user["id_usuario"],
-                usuario=datos.get("nombre"),
-                contrasena=datos.get("password")
+                nombre=datos.get("nombre"),
+                email=datos.get("email"),
+                contrasena=datos.get("password"),
+                usuario_actual=self.current_user.get("usuario"),
             )
             if exito:
                 self.current_user.update(datos)

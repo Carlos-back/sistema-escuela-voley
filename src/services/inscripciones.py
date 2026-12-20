@@ -325,6 +325,18 @@ def periodos_registrados():
         conn.close()
 
 
+def ids_de_alumno(id_alumno):
+    """id de todas las inscripciones de un alumno (para su historial de cambios)."""
+    conn = get_connection()
+    if not conn:
+        return []
+    try:
+        return [r[0] for r in conn.execute(
+            "SELECT id_inscripcion FROM Inscripciones WHERE id_alumno = ?", (id_alumno,))]
+    finally:
+        conn.close()
+
+
 def listar_inscripciones(periodo=None, id_grupo=None, estado=None, busqueda=""):
     """
     Lista inscripciones con alumno y grupo, con filtros opcionales.

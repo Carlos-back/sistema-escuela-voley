@@ -1,15 +1,19 @@
 import pandas as pd
 from datetime import datetime
 from db.database import get_connection
+from services.auditoria import registrar as registrar_auditoria, diferencias
 
-def registrar_pago(id_alumno, mes, monto, metodo_pago):
-    """Registra el pago de una cuota."""
+def registrar_pago(id_alumno, mes, monto, metodo_pago, usuario=None):
+    """Registra el pago de una cuota. usuario: quién lo registra (auditoría)."""
     conn = get_connection()
     if not conn: return False
     
     fecha_hoy = datetime.now().strftime('%Y-%m-%d')
     try:
         cursor = conn.cursor()
+        anterior = cursor.execute(
+            "SELECT id_pago, monto, fecha_pago, metodo_pago, estado FROM Pagos "
+            "WHERE id_alumno = ? AND mes = ?", (id_alumno, mes)).fetchone()
         cursor.execute("""
             INSERT INTO Pagos (id_alumno, mes, monto, fecha_pago, metodo_pago, estado)
             VALUES (?, ?, ?, ?, ?, 'pagado')
@@ -19,6 +23,19 @@ def registrar_pago(id_alumno, mes, monto, metodo_pago):
                 metodo_pago = excluded.metodo_pago,
                 estado = 'pagado'
         """, (id_alumno, mes, monto, fecha_hoy, metodo_pago))
+        nuevo = {"monto": monto, "fecha_pago": fecha_hoy, "metodo_pago": metodo_pago,
+                 "estado": "pagado"}
+        if anterior:
+            cambios = diferencias(dict(anterior), nuevo)
+            if cambios:
+                registrar_auditoria(
+                    accion="UPDATE", entidad="Pagos", id_entidad=anterior["id_pago"],
+                    datos={"cambios": cambios}, usuario=usuario, conn=conn)
+        else:
+            registrar_auditoria(
+                accion="INSERT", entidad="Pagos", id_entidad=cursor.lastrowid,
+                datos={"id_alumno": id_alumno, "mes": mes, **nuevo},
+                usuario=usuario, conn=conn)
         conn.commit()
         return True
     except Exception as e:

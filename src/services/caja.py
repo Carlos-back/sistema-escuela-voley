@@ -1,8 +1,9 @@
 import pandas as pd
 from db.database import get_connection
+from services.auditoria import registrar as registrar_auditoria
 
-def registrar_movimiento(tipo, monto, descripcion, categoria=None, fecha=None):
-    """Registra un ingreso o egreso en la caja."""
+def registrar_movimiento(tipo, monto, descripcion, categoria=None, fecha=None, usuario=None):
+    """Registra un ingreso o egreso en la caja. usuario: quién lo carga (auditoría)."""
     conn = get_connection()
     if not conn: return False
     
@@ -18,6 +19,11 @@ def registrar_movimiento(tipo, monto, descripcion, categoria=None, fecha=None):
                 INSERT INTO Movimientos (tipo, monto, descripcion, categoria)
                 VALUES (?, ?, ?, ?)
             """, (tipo, monto, descripcion, categoria))
+        registrar_auditoria(
+            accion="INSERT", entidad="Movimientos", id_entidad=cursor.lastrowid,
+            datos={"tipo": tipo, "monto": monto, "descripcion": descripcion,
+                   "categoria": categoria, "fecha": fecha},
+            usuario=usuario, conn=conn)
         conn.commit()
         return True
     except Exception as e:

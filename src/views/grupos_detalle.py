@@ -6,6 +6,7 @@ views/grupos_detalle.py — Detalle de Grupo (HU05 / KAN-33)
 import customtkinter as ctk
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge, make_divider
 from CTkMessagebox import CTkMessagebox
+from components.historial_cambios import RegistroCambiosCard
 
 
 class GruposDetalleView(ctk.CTkFrame):
@@ -102,9 +103,13 @@ class GruposDetalleView(ctk.CTkFrame):
         self._alumnos_lista.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 16))
         self._alumnos_lista.grid_columnconfigure(0, weight=1)
 
+        # Quién lo creó y quién lo modificó (auditoría)
+        self._cambios_card = RegistroCambiosCard(body, titulo="Historial del grupo")
+        self._cambios_card.grid(row=2, column=0, sticky="ew", padx=20, pady=10)
+
         # ── Acciones (gated por rol) ──────────────────────────
         self._actions_frame = ctk.CTkFrame(body, fg_color="transparent")
-        self._actions_frame.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 20))
+        self._actions_frame.grid(row=3, column=0, sticky="ew", padx=20, pady=(0, 20))
         self._actions_frame.grid_columnconfigure(0, weight=1)
 
     def _render_alumnos(self, alumnos: list):
@@ -157,6 +162,7 @@ class GruposDetalleView(ctk.CTkFrame):
 
         # Lista de alumnos activos vinculados
         self._render_alumnos(grupo.get("alumnos", []))
+        self._cambios_card.cargar("Grupos", self._grupo.get("id_grupo"))
 
         # Badge de estado
         for w in self._estado_container.winfo_children():

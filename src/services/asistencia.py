@@ -1,19 +1,39 @@
 import pandas as pd
 from datetime import datetime
 from db.database import get_connection
+from services.auditoria import registrar as registrar_auditoria
 
-def registrar_asistencia(id_alumno, fecha, estado):
-    """Registra o actualiza la asistencia de un alumno para una fecha."""
+def registrar_asistencia(id_alumno, fecha, estado, usuario=None):
+    """
+    Registra o actualiza la asistencia de un alumno para una fecha.
+    usuario: quién la toma (auditoría).
+    """
     conn = get_connection()
     if not conn: return False
     
     try:
         cursor = conn.cursor()
+        anterior = cursor.execute(
+            "SELECT id_asistencia, estado FROM Asistencias "
+            "WHERE id_alumno = ? AND fecha_clase = ?", (id_alumno, fecha)).fetchone()
         cursor.execute("""
             INSERT INTO Asistencias (id_alumno, fecha_clase, estado)
             VALUES (?, ?, ?)
             ON CONFLICT(id_alumno, fecha_clase) DO UPDATE SET estado = excluded.estado
         """, (id_alumno, fecha, estado))
+        if anterior:
+            if anterior["estado"] != estado:
+                registrar_auditoria(
+                    accion="UPDATE", entidad="Asistencias",
+                    id_entidad=anterior["id_asistencia"],
+                    datos={"cambios": {"estado": {"anterior": anterior["estado"],
+                                                  "nuevo": estado}}},
+                    usuario=usuario, conn=conn)
+        else:
+            registrar_auditoria(
+                accion="INSERT", entidad="Asistencias", id_entidad=cursor.lastrowid,
+                datos={"id_alumno": id_alumno, "fecha_clase": fecha, "estado": estado},
+                usuario=usuario, conn=conn)
         conn.commit()
         return True
     except Exception as e:

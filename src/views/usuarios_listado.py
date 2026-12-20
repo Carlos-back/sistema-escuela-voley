@@ -30,8 +30,9 @@ class UsuariosListadoView(ctk.CTkFrame):
     }
     _COL_FLEX = {"Nombre": 2, "Email": 3}
 
-    def __init__(self, parent, on_nuevo, on_editar):
+    def __init__(self, parent, on_nuevo, on_editar, usuario=None):
         super().__init__(parent, fg_color=COLORS["bg"], corner_radius=0)
+        self._usuario_actual = usuario   # quién hace los cambios (auditoría)
         self._on_nuevo = on_nuevo
         self._on_editar = on_editar
         self.cargar_datos()
@@ -242,7 +243,8 @@ class UsuariosListadoView(ctk.CTkFrame):
 
     def _toggle_estado(self, usuario: dict, var: ctk.BooleanVar):
         """Actualiza el estado de activo/inactivo en la BD."""
-        exito = baja_logica_usuario(usuario["id_usuario"], 1 if var.get() else 0)
+        exito = baja_logica_usuario(usuario["id_usuario"], 1 if var.get() else 0,
+                                    usuario_actual=self._usuario_actual)
         if exito:
             usuario["activo"] = var.get()
             activos = sum(1 for u in self._usuarios if u["activo"])

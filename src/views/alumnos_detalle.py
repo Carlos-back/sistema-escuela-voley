@@ -8,6 +8,8 @@ from datetime import date, datetime
 import customtkinter as ctk
 from theme import COLORS, make_button, make_label, make_card, make_badge, make_divider
 from CTkMessagebox import CTkMessagebox
+from components.historial_cambios import RegistroCambiosCard
+from services.inscripciones import ids_de_alumno
 
 
 class AlumnosDetalleView(ctk.CTkFrame):
@@ -105,9 +107,13 @@ class AlumnosDetalleView(ctk.CTkFrame):
         self._inscripcion_label = self._add_dato(insc_card, 4, "📅  Fecha de inscripción")
         ctk.CTkLabel(insc_card, text="", height=6).grid(row=5, column=0)
 
+        # Quién lo cargó y quién lo modificó (auditoría)
+        self._cambios_card = RegistroCambiosCard(body, titulo="Historial del alumno")
+        self._cambios_card.grid(row=2, column=0, sticky="ew", padx=20, pady=10)
+
         # ── Acciones (gated por rol) ──────────────────────────
         self._actions_frame = ctk.CTkFrame(body, fg_color="transparent")
-        self._actions_frame.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 20))
+        self._actions_frame.grid(row=3, column=0, sticky="ew", padx=20, pady=(0, 20))
         self._actions_frame.grid_columnconfigure(0, weight=1)
 
     def _add_dato(self, parent, row, etiqueta):
@@ -161,6 +167,11 @@ class AlumnosDetalleView(ctk.CTkFrame):
         self._grupo_label.configure(text=grupo)
         self._horario_label.configure(text=self._alumno.get("horario") or "—")
         self._inscripcion_label.configure(text=self._alumno.get("fecha_inscripcion") or "—")
+
+        id_alumno = self._alumno.get("id_alumno")
+        self._cambios_card.cargar(
+            "Alumnos", id_alumno,
+            relacionadas={"Inscripciones": ids_de_alumno(id_alumno)} if id_alumno else None)
 
         # Badge de estado
         for w in self._estado_container.winfo_children():
