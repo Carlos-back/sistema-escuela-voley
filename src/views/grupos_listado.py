@@ -4,6 +4,7 @@ views/grupos_listado.py — Listado de Grupos (HU01 / KAN-23)
 """
 
 import customtkinter as ctk
+from components.busqueda import conectar_busqueda
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge
 from services.grupos import listar_grupos
 from CTkMessagebox import CTkMessagebox
@@ -80,7 +81,7 @@ class GruposListadoView(ctk.CTkFrame):
             text_color=COLORS["text_dark"],
         )
         self._search_entry.grid(row=0, column=0, sticky="ew")
-        self._search_entry.bind("<KeyRelease>", lambda e: self._aplicar_filtros())
+        conectar_busqueda(self._search_entry, self._aplicar_filtros)
 
         self._estado_var = ctk.StringVar(value="Todos")
         ctk.CTkSegmentedButton(

@@ -8,6 +8,7 @@ from tkinter import filedialog
 
 import tkinter as tk
 import customtkinter as ctk
+from components.busqueda import conectar_busqueda
 from CTkMessagebox import CTkMessagebox
 
 from components.tabla_rapida import ArmadoPorLotes, nueva_fila, celda, boton_fila
@@ -118,7 +119,7 @@ class InscripcionesListadoView(ctk.CTkFrame):
             border_color=COLORS["border"], fg_color=COLORS["white"],
             text_color=COLORS["text_dark"])
         self._search_entry.grid(row=0, column=0, sticky="ew")
-        self._search_entry.bind("<KeyRelease>", lambda e: self._aplicar_filtros())
+        conectar_busqueda(self._search_entry, self._aplicar_filtros)
         self._stats_label = make_label(search_bar, "", variant="muted")
         self._stats_label.grid(row=0, column=1, padx=(16, 0))
 

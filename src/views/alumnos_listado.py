@@ -5,6 +5,7 @@ views/alumnos_listado.py — Listado de Alumnos (HU03 / HU04)
 
 import tkinter as tk
 import customtkinter as ctk
+from components.busqueda import conectar_busqueda
 from components.tabla_rapida import ArmadoPorLotes, nueva_fila, celda, boton_fila
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge
 from services.alumnos import listar_alumnos
@@ -88,7 +89,7 @@ class AlumnosListadoView(ctk.CTkFrame):
             border_color=COLORS["border"], fg_color=COLORS["white"],
             text_color=COLORS["text_dark"])
         self._search_entry.grid(row=0, column=0, sticky="ew")
-        self._search_entry.bind("<KeyRelease>", lambda e: self._aplicar_filtros())
+        conectar_busqueda(self._search_entry, self._aplicar_filtros)
 
         self._estado_var = ctk.StringVar(value="Activos")
         ctk.CTkSegmentedButton(

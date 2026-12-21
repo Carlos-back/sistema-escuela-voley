@@ -4,6 +4,7 @@ views/usuarios_listado.py — Gestión de Usuarios (listado)
 """
 
 import customtkinter as ctk
+from components.busqueda import conectar_busqueda
 from theme import COLORS, FONTS, RADIUS, make_button, make_label, make_card, make_badge, make_divider
 from services.usuarios import listar_usuarios, baja_logica_usuario
 
@@ -84,7 +85,7 @@ class UsuariosListadoView(ctk.CTkFrame):
             text_color=COLORS["text_dark"],
         )
         self._search_entry.grid(row=0, column=0, sticky="ew")
-        self._search_entry.bind("<KeyRelease>", self._filtrar)
+        conectar_busqueda(self._search_entry, self._filtrar)
 
         total   = len(self._usuarios)
         activos = sum(1 for u in self._usuarios if u["activo"])
